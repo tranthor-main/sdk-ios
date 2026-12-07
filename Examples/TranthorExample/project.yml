@@ -36,6 +36,8 @@ targets:
         product: TranthorPush
       - package: TranthorSDK
         product: TranthorPushService
+      - package: TranthorSDK
+        product: TranthorInApp
       - target: TranthorNotificationService
         embed: true
     info:

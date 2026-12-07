@@ -1,7 +1,7 @@
 import Foundation
 import TranthorSDK
 
-/// The outbox of what happened to in-app items (spec 5.5 and 8.2): on disk, at most 500 reports or 7 days, sent in
+/// The outbox of what happened to in-app items: on disk, at most 500 reports or 7 days, sent in
 /// batches of one customer. The owning actor does the sending.
 struct InAppReportQueue {
     static let maximum = 500
@@ -19,9 +19,9 @@ struct InAppReportQueue {
         case keep
     }
 
-    /// What becomes of a batch, by the server's answer (spec 5.5): remove it on 2xx and on any 4xx except 408, 425
-    /// and 429; retry those and 5xx. One exception while the events route (spec IAM-7) is not built: a 404 that is
-    /// not `in_app_disabled` keeps the reports.
+    /// What becomes of a batch, by the server's answer: remove it on 2xx and on any 4xx except 408, 425 and 429; retry
+    /// those and 5xx. One exception: a 404 that is not `in_app_disabled` means the server does not take reports yet, so
+    /// they are kept.
     static func disposition(status: Int, code: String?) -> Disposition {
         switch status {
         case 200..<300: .remove
@@ -91,7 +91,7 @@ struct InAppReportQueue {
 }
 
 extension InAppReport {
-    /// The event as the events route takes it (spec 5.5).
+    /// The event as the events route takes it.
     var wire: JSONValue {
         var event: [String: JSONValue] = [
             "eventId": .string(eventId), "itemId": .string(itemId), "type": .string(type),

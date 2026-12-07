@@ -209,12 +209,13 @@ final class Harness {
     }
 
     func settle() async {
-        var previous = (-1, -1, -1)
+        var previous = (-1, -1, -1, -1)
         var quiet = 0
-        while quiet < 5 {
+        // A busy simulator can take a while between a request going out and its answer being handled.
+        while quiet < 15 {
             for _ in 0..<20 { await Task.yield() }
             try? await Task.sleep(nanoseconds: 2_000_000)
-            let state = (api.count, clock.registrations, presenter.presented.count)
+            let state = (api.count, clock.registrations, presenter.presented.count, await inApp?.pendingReportCount ?? 0)
             if state == previous { quiet += 1 } else { quiet = 0; previous = state }
         }
     }

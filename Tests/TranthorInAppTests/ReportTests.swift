@@ -3,7 +3,7 @@ import XCTest
 import TranthorSDK
 @testable import TranthorInApp
 
-/// The report queue (spec 5.5 and 8.2 "Offline").
+/// The report queue.
 @MainActor
 final class ReportTests: InAppTestCase {
     private let manual = InAppConfiguration(autoDisplay: false)
@@ -57,7 +57,7 @@ final class ReportTests: InAppTestCase {
         XCTAssertEqual(laterCards, ["c1"])
     }
 
-    /// The events route (IAM-7) is not built, so it answers a plain 404: the reports are kept.
+    /// A server without the events route answers a plain 404: the reports are kept.
     func testKeepsTheReportsWhileTheEventsRouteAnswers404() async throws {
         let h = harness()
         h.api.answer("events", answer(404))

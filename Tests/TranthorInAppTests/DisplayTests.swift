@@ -3,7 +3,7 @@ import XCTest
 import TranthorSDK
 @testable import TranthorInApp
 
-/// "When on screen" (spec 1.3 and 8.2) and the link rules.
+/// When messages go on screen, and the link rules.
 @MainActor
 final class DisplayTests: InAppTestCase {
     private func events(_ h: Harness) -> [(String, String, String?, String?)] {
@@ -124,7 +124,7 @@ final class DisplayTests: InAppTestCase {
         XCTAssertEqual(h.opened, [])
     }
 
-    /// Owner decision: a button that only closes is a dismissal, not a click; the report keeps the button's id.
+    /// A button that only closes is a dismissal, not a click; the report keeps the button's id.
     func testNotNowOnAMessageIsADismissalThatKeepsTheButtonId() async throws {
         let h = harness()
         h.api.answer("feed", feed([rawItem("m1")]))

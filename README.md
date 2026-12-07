@@ -23,6 +23,7 @@ or add the URL in Xcode under Package Dependencies. Then add the products you us
 | `TranthorSDK` | Events: identify, track, page, screen. |
 | `TranthorPush` | Registers the device for push and reports opens and dismissals. Needs `TranthorSDK`. |
 | `TranthorPushService` | For a Notification Service Extension: remote images and the badge +1. |
+| `TranthorInApp` | In-app messages and content cards. Needs `TranthorSDK`. |
 
 ## Quick start
 
@@ -116,6 +117,10 @@ When the app goes to the background, queued events are sent in a background task
 ## Push notifications
 
 `TranthorPush` and `TranthorPushService` are optional. See [docs/push.md](docs/push.md). If your workspace requires verified identity, register push only after the customer has signed in and been identified.
+
+## In-app messages and content cards
+
+`TranthorInApp` is optional: modals, banners and full screens that appear by themselves, and a SwiftUI list of content cards. See [docs/in-app.md](docs/in-app.md).
 
 ## Current limits
 

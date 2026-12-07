@@ -50,7 +50,7 @@ final class ParsingTests: XCTestCase {
         XCTAssertEqual(item.content.image?.alt, "Coats")
         XCTAssertEqual(item.content.image?.placement, .behind)
         XCTAssertEqual(item.content.tapAction, "shop://coats")
-        // At least 5 seconds (spec 1.1).
+        // At least 5 seconds.
         XCTAssertEqual(item.content.banner, InAppContent.Banner(position: .bottom, autoDismissSeconds: 5))
     }
 

@@ -3,7 +3,7 @@ import XCTest
 import TranthorSDK
 @testable import TranthorInApp
 
-/// The feed request, cache and etag (spec 5.3 and 8.2; conformance scenarios of 8.1).
+/// The feed request, cache and etag.
 @MainActor
 final class FeedTests: InAppTestCase {
     func testPostsTheFeedRequestTheServerExpectsForAnAnonymousCustomer() async throws {
@@ -122,7 +122,7 @@ final class FeedTests: InAppTestCase {
     }
 }
 
-/// When the SDK fetches (spec 8.2).
+/// When the SDK fetches.
 @MainActor
 final class ScheduleTests: InAppTestCase {
     func testFetchesInTheForegroundEveryMinuteAndNeverInTheBackground() async throws {
@@ -266,7 +266,7 @@ final class ScheduleTests: InAppTestCase {
     }
 }
 
-/// Backoff (spec 5.6 and 8.2).
+/// Backoff.
 @MainActor
 final class BackoffTests: InAppTestCase {
     func testHonoursRetryAfterOn429EvenForARefreshAndAcrossCustomers() async throws {
@@ -325,7 +325,7 @@ final class BackoffTests: InAppTestCase {
     }
 }
 
-/// Identity (spec 5.2).
+/// Identity.
 @MainActor
 final class IdentityTests: InAppTestCase {
     private func signedIn(_ h: Harness, _ provider: Provider) async throws {

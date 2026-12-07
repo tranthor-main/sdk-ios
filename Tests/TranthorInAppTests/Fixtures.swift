@@ -4,7 +4,7 @@ import TranthorSDK
 /// 2026-12-07T10:00:00Z, the clock every test starts at.
 let testNow = Date(timeIntervalSince1970: 1_796_637_600)
 
-/// A feed item as the server serves it (spec 5.3), with fields replaced by `extra`.
+/// A feed item as the server serves it, with fields replaced by `extra`.
 func rawItem(_ id: String, _ extra: [String: JSONValue] = [:]) -> JSONValue {
     var item: [String: JSONValue] = [
         "v": 1, "id": .string(id), "kind": "message", "format": "modal", "priority": 0, "pinned": false, "read": false,

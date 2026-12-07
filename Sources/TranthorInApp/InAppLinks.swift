@@ -1,6 +1,6 @@
 import Foundation
 
-/// Which links the SDK may open (in-app spec 3.1 and 8.2).
+/// Which links the SDK may open.
 public enum InAppLinks {
     // Spec 3.1 names the first five; the others can also run script or show local content.
     private static let refused: Set<String> = ["javascript", "data", "file", "http", "intent", "vbscript", "blob", "about"]

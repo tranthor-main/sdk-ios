@@ -9,7 +9,7 @@ import TranthorSDK
 /// a few seconds after a track event is sent, and when you call ``refresh()``. Never in the background. While the SDK
 /// is opted out it requests and keeps nothing. Retain the instance.
 public actor TranthorInApp {
-    private let configuration: InAppConfiguration
+    nonisolated let configuration: InAppConfiguration
     private let sdk: TranthorSDK
     private let transport: any InAppTransport
     private let clock: InAppClock
@@ -290,7 +290,7 @@ public actor TranthorInApp {
         let previous = customer ?? cache?.customer
         customer = next
         changeCustomer()
-        // A logged-out customer's reports go with their feed (spec 8.2). A visitor who signs in keeps theirs.
+        // A logged-out customer's reports go with their feed. A visitor who signs in keeps theirs.
         if let previous, previous != next, previous.userId != nil || next.userId == nil {
             queue.removeAll { $0 == previous }
         }
@@ -705,7 +705,7 @@ public actor TranthorInApp {
         let found = items.compactMap { item -> InAppItem? in
             guard item.kind == kind, item.expiresAt > now else { return nil }
             let done = marks[item.id]?.types ?? []
-            // A dismissed item is gone, and a message is consumed once shown (spec 1.2).
+            // A dismissed item is gone, and a message is consumed once shown.
             if done.contains(InAppReportType.dismissed.rawValue) { return nil }
             if kind == .message, done.contains(InAppReportType.shown.rawValue) || done.contains(InAppReportType.clicked.rawValue) { return nil }
             var item = item
