@@ -26,6 +26,9 @@ def main() -> int:
         return 2
     now = int(time.time())
     lifetime = int(sys.argv[2]) if len(sys.argv) == 3 else 3600
+    if not 60 <= lifetime <= 7 * 86400:
+        print("The lifetime is 60 seconds to 7 days; Tranthor refuses longer.", file=sys.stderr)
+        return 2
     head = part(json.dumps({"alg": "HS256", "typ": "JWT"}, separators=(",", ":")).encode())
     claims = part(json.dumps({"sub": sys.argv[1], "iat": now, "exp": now + lifetime}, separators=(",", ":")).encode())
     signature = part(hmac.new(secret.encode(), f"{head}.{claims}".encode(), hashlib.sha256).digest())
