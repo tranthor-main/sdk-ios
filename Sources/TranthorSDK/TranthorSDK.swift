@@ -62,6 +62,9 @@ public actor TranthorSDK {
         var failure: DeliveryFailure?
     }
     var waiters: [Waiter] = []
+    /// The in-app module's listeners (see TranthorSDK+InApp).
+    var signalListeners: [UUID: AsyncStream<SDKSignal>.Continuation] = [:]
+    var identityRevision = 0
     #if canImport(UIKit)
     private var lifecycle: LifecycleObserver?
     #endif
@@ -223,6 +226,7 @@ public actor TranthorSDK {
             // Only once the event is stored: a failed write leaves the hold, and its retry, as they were.
             if endsHold { endHold(); beginCycle() }
         } catch { state.userId = previousUserId; state.anonymousId = previousAnonymousId; state.identityTokens = previousTokens; state.identityTokenSupplied = previousSupplied; throw error }
+        identityDidChange()
     }
     /// Queues an event with a name and optional properties. Ignored while opted out.
     public func track(event: String, userId: String? = nil, anonymousId: String? = nil,
@@ -373,6 +377,7 @@ public actor TranthorSDK {
             state.identityTokens = previousTokens; observedUser = previousObserved; state.userEpochSequence = previousEpoch
             throw error
         }
+        identityDidChange()
     }
     /// Stops collection and discards queued events. Persists across launches until `optIn()`. A registered push
     /// token is still removed from the server.
@@ -394,6 +399,7 @@ public actor TranthorSDK {
         pause.reset()
         let pending = cycle
         pending?.cancel(); backoff?.cancel()
+        identityDidChange()
         // Consent must be durable before any queue/identity state can reopen it.
         let saveResult = Result { try store.saveConsent(true); try store.save(state) }
         // After the consent write: if the app dies before this, the next start sees the opt-out and deletes them.
@@ -410,6 +416,7 @@ public actor TranthorSDK {
         if state.optedOut { try store.removeAll(); pendingDeletion = [] }
         try store.saveConsent(false)
         state.optedOut = false
+        identityDidChange()
         try store.save(state)
         // Opt-out discarded the queue and cleared the fingerprint, so a signed-in customer's Installation
         // registers again. A held token waits for identify().
@@ -461,6 +468,7 @@ public actor TranthorSDK {
         transport.shutdown()
         emitDropped()
         persistDeliveryState()
+        endSignals()
         #if canImport(UIKit)
         await lifecycle?.dispose(); lifecycle = nil
         #endif

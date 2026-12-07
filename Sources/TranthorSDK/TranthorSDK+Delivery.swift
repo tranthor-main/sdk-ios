@@ -98,7 +98,9 @@ extension TranthorSDK {
             var terminal: DeliveryFailure?
             var acknowledged = false
             switch await deliver(batch.map(\.event), source: .queue).result {
-            case .acknowledged: acknowledged = true; pause.reset()
+            case .acknowledged:
+                acknowledged = true; pause.reset()
+                if batch.contains(where: { $0.event["type"]?.string == "track" }) { emit(.trackDelivered) }
             case .failed(let failure):
                 terminal = failure
                 failWaiters(with: failure)

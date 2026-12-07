@@ -1,0 +1,245 @@
+import Foundation
+import XCTest
+import TranthorSDK
+@testable import TranthorInApp
+
+/// The report queue (spec 5.5 and 8.2 "Offline").
+@MainActor
+final class ReportTests: InAppTestCase {
+    private let manual = InAppConfiguration(autoDisplay: false)
+
+    private func events(_ request: Sent?) -> [JSONValue] { request?.body["events"]?.array ?? [] }
+
+    func testBatchesReportsWithAnIdAndATimeAndSendsThemASecondLater() async throws {
+        let h = harness()
+        try await h.start(manual)
+        let anonymous = await h.sdk.anonymousId
+        await h.inApp.report("m1", .shown)
+        await h.inApp.report("m1", .clicked, buttonId: "primary")
+        await h.inApp.report("m2", .dismissed, reason: .closeButton)
+        XCTAssertEqual(h.api.eventRequests.count, 0)
+        await h.advance(1)
+        let request = try XCTUnwrap(h.api.eventRequests.first)
+        XCTAssertEqual(request.url, "http://api.test/api/public/apps/in-app/events")
+        XCTAssertEqual(request.body["anonymousId"], .string(anonymous))
+        XCTAssertEqual(events(request), [
+            ["eventId": "event-1", "itemId": "m1", "type": "shown", "at": "2026-12-07T10:00:00.000Z"],
+            ["eventId": "event-2", "itemId": "m1", "type": "clicked", "at": "2026-12-07T10:00:00.000Z", "buttonId": "primary"],
+            ["eventId": "event-3", "itemId": "m2", "type": "dismissed", "at": "2026-12-07T10:00:00.000Z", "reason": "close_button"]])
+        let pending = await h.inApp.pendingReportCount
+        XCTAssertEqual(pending, 0)
+    }
+
+    func testReportsEachThingOncePerItemAndIgnoresNoItem() async throws {
+        let h = harness()
+        try await h.start(manual)
+        await h.inApp.report("m1", .shown)
+        await h.inApp.report("m1", .shown)
+        await h.inApp.report("", .shown)
+        let pending = await h.inApp.pendingReportCount
+        XCTAssertEqual(pending, 1)
+    }
+
+    func testDoesNotShowAConsumedMessageAgainThoughTheServerStillSendsItEvenAfterARestart() async throws {
+        let h = harness()
+        h.api.answer("feed", feed([rawItem("m1"), rawItem("m2"), rawCard("c1"), rawCard("c2")]))
+        h.api.answer("events", answer(404))
+        try await h.start(manual)
+        await h.inApp.reportShown("m1")
+        await h.inApp.reportShown("c1")
+        await h.inApp.dismiss("c2")
+        let messages = await h.messageIds, cards = await h.cardIds
+        XCTAssertEqual(messages, ["m2"])
+        XCTAssertEqual(cards, ["c1"], "A shown card stays until dismissed")
+        try await h.relaunch(manual)
+        let later = await h.messageIds, laterCards = await h.cardIds
+        XCTAssertEqual(later, ["m2"])
+        XCTAssertEqual(laterCards, ["c1"])
+    }
+
+    /// The events route (IAM-7) is not built, so it answers a plain 404: the reports are kept.
+    func testKeepsTheReportsWhileTheEventsRouteAnswers404() async throws {
+        let h = harness()
+        h.api.answer("events", answer(404))
+        try await h.start(manual)
+        await h.inApp.report("m1", .shown)
+        await h.advance(1)
+        var pending = await h.inApp.pendingReportCount
+        XCTAssertEqual(pending, 1)
+        await h.advance(298)
+        XCTAssertEqual(h.api.eventRequests.count, 1, "Not hammered while it is missing")
+        try await h.relaunch(manual)
+        pending = await h.inApp.pendingReportCount
+        XCTAssertEqual(pending, 1)
+        h.api.answer("events", .reply(InAppResponse(status: 200)))
+        await h.advance(2)
+        pending = await h.inApp.pendingReportCount
+        XCTAssertEqual(pending, 0)
+        XCTAssertEqual(events(h.api.eventRequests.last).first?["eventId"], "event-1")
+    }
+
+    func testRemovesTheBatchOn200AndOnA4xxThatWillNotChange() async throws {
+        for status in [200, 400, 401, 403, 413] {
+            let h = harness()
+            h.api.answer("events", answer(status))
+            try await h.start(manual)
+            await h.inApp.report("m1", .shown)
+            await h.advance(1)
+            let pending = await h.inApp.pendingReportCount
+            XCTAssertEqual(pending, 0, "\(status)")
+        }
+    }
+
+    func testRemovesTheBatchWhenInAppIsOff() async throws {
+        let h = harness()
+        h.api.answer("events", answer(404, code: "in_app_disabled"))
+        try await h.start(manual)
+        await h.inApp.report("m1", .shown)
+        await h.advance(1)
+        let pending = await h.inApp.pendingReportCount
+        XCTAssertEqual(pending, 0)
+    }
+
+    func testKeepsTheBatchOnARetryableAnswerAndSendsItAgain() async throws {
+        for status in [408, 425, 429, 500, 503] {
+            let h = harness()
+            h.api.answer("events", answer(status), .reply(InAppResponse(status: 200)))
+            try await h.start(manual)
+            await h.inApp.report("m1", .shown)
+            await h.advance(1)
+            var pending = await h.inApp.pendingReportCount
+            XCTAssertEqual(pending, 1, "\(status)")
+            await h.advance(60)
+            pending = await h.inApp.pendingReportCount
+            XCTAssertEqual(pending, 0, "\(status)")
+        }
+    }
+
+    func testHonoursRetryAfterBeforeSendingAgain() async throws {
+        let h = harness()
+        h.api.answer("events", answer(429, retryAfter: 300), .reply(InAppResponse(status: 200)))
+        try await h.start(manual)
+        await h.inApp.report("m1", .shown)
+        await h.advance(1)
+        await h.inApp.report("m2", .shown)
+        await h.advance(298)
+        XCTAssertEqual(h.api.eventRequests.count, 1)
+        await h.advance(2)
+        XCTAssertEqual(events(h.api.eventRequests.last).count, 2)
+    }
+
+    func testKeepsReportsMadeOfflineAcrossARestart() async throws {
+        let h = harness()
+        h.api.answer("events", .offline)
+        try await h.start(manual)
+        await h.inApp.report("m1", .shown)
+        try await h.relaunch(manual)
+        h.api.answer("events", .reply(InAppResponse(status: 200)))
+        await h.inApp.flushReports()
+        XCTAssertEqual(events(h.api.eventRequests.last).map { $0["itemId"] }, ["m1"])
+    }
+
+    func testKeepsAtMost500ReportsAndNoneOlderThan7DaysAndSends100AtATime() async throws {
+        let h = harness()
+        h.api.answer("events", .offline)
+        try await h.start(manual)
+        await h.inApp.report("old", .shown)
+        h.clock.jump(8 * 86400)
+        for index in 0..<520 { await h.inApp.report("m\(index)", .shown) }
+        var pending = await h.inApp.pendingReportCount
+        XCTAssertEqual(pending, 500)
+        h.api.answer("events", .reply(InAppResponse(status: 200)))
+        h.clock.jump(700)
+        await h.inApp.flushReports()
+        let batches = h.api.eventRequests.suffix(5).map { events($0).count }
+        XCTAssertEqual(batches, [100, 100, 100, 100, 100])
+        XCTAssertEqual(events(h.api.eventRequests.suffix(5).first).first?["itemId"], "m20", "The oldest went first")
+        pending = await h.inApp.pendingReportCount
+        XCTAssertEqual(pending, 0)
+    }
+
+    func testKeepsAKnownCustomersReportsWhileThereIsNoToken() async throws {
+        let h = harness()
+        try await h.startSDK()
+        try await h.sdk.identify(userId: "u1")
+        try await h.start(InAppConfiguration(autoDisplay: false))
+        await h.inApp.report("m1", .shown)
+        await h.advance(2)
+        let pending = await h.inApp.pendingReportCount
+        XCTAssertEqual(pending, 1)
+        XCTAssertEqual(h.api.count, 0)
+    }
+
+    func testClearsThePreviousUsersReportsAndMarksOnResetAndOnADifferentUser() async throws {
+        for change in ["reset", "other"] {
+            let h = harness()
+            var configuration = Provider(jwt("a")).configuration
+            configuration.autoDisplay = false
+            h.api.answer("events", .offline)
+            try await h.startSDK()
+            try await h.sdk.identify(userId: "u1")
+            try await h.start(configuration)
+            await h.inApp.report("m1", .shown)
+            if change == "reset" { try await h.sdk.reset() } else { try await h.sdk.identify(userId: "u2") }
+            await h.settle()
+            let pending = await h.inApp.pendingReportCount
+            XCTAssertEqual(pending, 0, change)
+        }
+    }
+
+    func testDropsTheLoggedOutUsersReportsEvenWhenTheResetWasMissed() async throws {
+        let h = harness()
+        var configuration = Provider(jwt("a")).configuration
+        configuration.autoDisplay = false
+        h.api.answer("events", .offline)
+        try await h.startSDK()
+        try await h.sdk.identify(userId: "u1")
+        try await h.start(configuration)
+        await h.inApp.report("m1", .shown)
+        await h.inApp.shutdown()
+        try await h.sdk.reset()
+        try await h.start(configuration)
+        let pending = await h.inApp.pendingReportCount
+        XCTAssertEqual(pending, 0)
+    }
+
+    func testStillSendsAnAnonymousVisitorsReportsAfterTheySignInWithoutAToken() async throws {
+        let h = harness()
+        h.api.answer("events", .offline)
+        var configuration = Provider(jwt("a")).configuration
+        configuration.autoDisplay = false
+        try await h.start(configuration)
+        let anonymous = await h.sdk.anonymousId
+        await h.inApp.report("m1", .shown)
+        try await h.sdk.identify(userId: "u1")
+        await h.settle()
+        h.api.answer("events", .reply(InAppResponse(status: 200)))
+        h.clock.jump(700)
+        await h.inApp.flushReports()
+        XCTAssertEqual(h.api.eventRequests.last?.body["anonymousId"], .string(anonymous))
+        XCTAssertNil(h.api.eventRequests.last?.headers["x-tranthor-identity-token"])
+    }
+
+    func testAReportMadeRightAfterIdentifyBelongsToTheNewCustomer() async throws {
+        let h = harness()
+        var configuration = Provider(jwt("a")).configuration
+        configuration.autoDisplay = false
+        try await h.start(configuration)
+        try await h.sdk.identify(userId: "u1")
+        await h.inApp.report("m1", .shown)
+        await h.advance(1)
+        XCTAssertEqual(h.api.eventRequests.last?.body["userId"], "u1")
+    }
+
+    func testOptingOutDiscardsWaitingReportsAndRecordsNone() async throws {
+        let h = harness()
+        h.api.answer("events", .offline)
+        try await h.start(manual)
+        await h.inApp.report("m1", .shown)
+        try await h.sdk.optOut()
+        await h.inApp.report("m2", .shown)
+        await h.settle()
+        let pending = await h.inApp.pendingReportCount
+        XCTAssertEqual(pending, 0)
+    }
+}

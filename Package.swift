@@ -6,13 +6,17 @@ let package = Package(
     platforms: [.iOS(.v15), .macOS(.v12)],
     products: [.library(name: "TranthorSDK", targets: ["TranthorSDK"]),
                .library(name: "TranthorPush", targets: ["TranthorPush"]),
-               .library(name: "TranthorPushService", targets: ["TranthorPushService"])],
+               .library(name: "TranthorPushService", targets: ["TranthorPushService"]),
+               .library(name: "TranthorInApp", targets: ["TranthorInApp"])],
     targets: [
         .target(name: "TranthorSDK", resources: [.process("PrivacyInfo.xcprivacy")]),
         // Payload parsing and the badge counter only: no events SDK, safe to link into an app extension.
         .target(name: "TranthorPushPayload"),
         .target(name: "TranthorPush", dependencies: ["TranthorSDK", "TranthorPushPayload"]),
         .target(name: "TranthorPushService", dependencies: ["TranthorPushPayload"], resources: [.process("PrivacyInfo.xcprivacy")]),
+        // In-app messages and content cards: its own product, so apps that do not use them do not ship the UI.
+        .target(name: "TranthorInApp", dependencies: ["TranthorSDK"]),
+        .testTarget(name: "TranthorInAppTests", dependencies: ["TranthorInApp", "TranthorSDK"]),
         .testTarget(name: "TranthorPushPayloadTests", dependencies: ["TranthorPushPayload"], resources: [.copy("Fixtures")]),
         .testTarget(name: "TranthorPushServiceTests", dependencies: ["TranthorPushService"]),
         .testTarget(name: "TranthorPushTests", dependencies: ["TranthorPush", "TranthorSDK"]),
