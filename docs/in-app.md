@@ -27,7 +27,9 @@ Reading a signed-in customer's feed needs an **identity token**: a short-lived J
 
 ## Messages
 
-Messages are shown one at a time, in the server's order, with `minimumIntervalSeconds` (30) between them. They wait while the app is not active, before the first screen is up, and while an alert, share sheet or picker is open. Return `false` from `shouldShow` to hold one back, for example during checkout; it is offered again after the next fetch. The SDK does not detect a call that leaves your app active: use `shouldShow` for that too.
+Messages are shown one at a time, in the server's order, with `minimumIntervalSeconds` (30) between them. They wait while the app is not active, during a phone or VoIP call, before the first screen is up, and while an alert, share sheet or picker is open. Return `false` from `shouldShow` to hold one back, for example during checkout; it is offered again after the next fetch.
+
+Calls are noticed with CallKit's `CXCallObserver`, so `TranthorInApp` links CallKit. It reads only whether a call is going on.
 
 A message is drawn in its own window with its own colors, corner radius and font (the font only if your app has registered it):
 

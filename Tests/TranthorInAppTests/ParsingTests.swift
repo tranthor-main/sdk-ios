@@ -49,6 +49,7 @@ final class ParsingTests: XCTestCase {
         XCTAssertEqual(item.content.image?.url.absoluteString, "https://cdn.example.com/a.png")
         XCTAssertEqual(item.content.image?.alt, "Coats")
         XCTAssertEqual(item.content.image?.placement, .behind)
+        XCTAssertNil(item.content.image?.allowedHosts)
         XCTAssertEqual(item.content.tapAction, "shop://coats")
         // At least 5 seconds.
         XCTAssertEqual(item.content.banner, InAppContent.Banner(position: .bottom, autoDismissSeconds: 5))

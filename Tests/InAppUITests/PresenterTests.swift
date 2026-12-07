@@ -1,3 +1,4 @@
+import PhotosUI
 import UIKit
 import XCTest
 import TranthorSDK
@@ -24,8 +25,10 @@ final class PresenterTests: XCTestCase {
         var voiceOver = false
         var reduceMotion = false
         var ready = true
+        var onCall = false
         var image: UIImage?
         var posted: [(UIAccessibility.Notification, Any?)] = []
+        let center = NotificationCenter()
         private var timer: CheckedContinuation<Void, any Error>?
         var timedSeconds: Double?
         func fire() { timer?.resume(); timer = nil }
@@ -33,6 +36,8 @@ final class PresenterTests: XCTestCase {
 
         var system: InAppSystem {
             var system = InAppSystem.live
+            system.notifications = center
+            system.isOnCall = { self.onCall }
             system.isVoiceOverRunning = { self.voiceOver }
             system.isReduceMotionEnabled = { self.reduceMotion }
             system.post = { self.posted.append(($0, $1)) }
@@ -197,11 +202,19 @@ final class PresenterTests: XCTestCase {
         XCTAssertNil(presenter.window)
     }
 
+    func testWaitsWhileACallIsGoingOn() async throws {
+        device.onCall = true
+        let result = await presenter.present(item(), events: log.events)
+        XCTAssertEqual(result, .notReady)
+        XCTAssertNil(presenter.window)
+    }
+
     func testDoesNotCoverAnAlertOrAShareSheet() async throws {
         let scene = try XCTUnwrap(InAppSystem.live.windowScene(), "The test host's screen is ready")
         let root = try XCTUnwrap(scene.windows.first(where: \.isKeyWindow)?.rootViewController)
         for blocker in [UIAlertController(title: "Allow?", message: nil, preferredStyle: .alert),
-                        UIActivityViewController(activityItems: ["x"], applicationActivities: nil)] as [UIViewController] {
+                        UIActivityViewController(activityItems: ["x"], applicationActivities: nil),
+                        PHPickerViewController(configuration: PHPickerConfiguration())] as [UIViewController] {
             await withCheckedContinuation { continuation in root.present(blocker, animated: false) { continuation.resume() } }
             XCTAssertNil(InAppSystem.live.windowScene(), String(describing: type(of: blocker)))
             await withCheckedContinuation { continuation in root.dismiss(animated: false) { continuation.resume() } }
@@ -222,6 +235,19 @@ final class PresenterTests: XCTestCase {
         let result = await presenter.present(item(content: content), events: log.events)
         XCTAssertEqual(result, .skipped)
         XCTAssertEqual(log.all, [])
+    }
+
+    func testTakesTheMessageDownWhenItsSceneGoesAway() async throws {
+        let task = try await present(item())
+        let scene = try XCTUnwrap(presenter.window?.windowScene)
+        device.center.post(name: UIScene.didDisconnectNotification, object: NSObject())
+        XCTAssertNotNil(presenter.window, "Another scene closing changes nothing")
+        device.center.post(name: UIScene.didDisconnectNotification, object: scene)
+        try await eventually("taken down") { self.presenter.window == nil }
+        let result = await task.value
+        XCTAssertEqual(result, .closed)
+        XCTAssertNil(presenter.window)
+        XCTAssertEqual(log.all, ["shown"])
     }
 
     func testBeingTakenDownReportsNothingMore() async throws {

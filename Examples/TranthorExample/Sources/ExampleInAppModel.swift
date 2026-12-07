@@ -105,17 +105,21 @@ final class ExampleInAppModel: ObservableObject {
         }
     }
 
+    static func describe(_ result: InAppRefreshResult) -> String {
+        switch result {
+        case .updated: "Connected: feed updated"
+        case .unchanged: "Connected: feed unchanged"
+        case .skipped(.identityTokenMissing): "Skipped: this user ID needs an identity token."
+        case .skipped(let reason): "Skipped: \(reason)"
+        case .failed(_, "in_app_disabled"): "In-app messaging is off for this workspace."
+        case .failed(let status, let code):
+            "Failed: \(status.map { "HTTP \($0)" } ?? "no connection")\(code.map { " \($0)" } ?? "")"
+        }
+    }
+
     func refresh() async {
         guard let inApp else { return }
-        switch await inApp.refresh() {
-        case .updated: status = "Connected: feed updated"
-        case .unchanged: status = "Connected: feed unchanged"
-        case .skipped(.identityTokenMissing): status = "Skipped: this user ID needs an identity token."
-        case .skipped(.disabled): status = "In-app messaging is off for this workspace."
-        case .skipped(let reason): status = "Skipped: \(reason)"
-        case .failed(let code, let name):
-            status = "Failed: \(code.map { "HTTP \($0)" } ?? "no connection")\(name.map { " \($0)" } ?? "")"
-        }
+        status = Self.describe(await inApp.refresh())
     }
 
     /// A new anonymous visitor, so a message already seen here can show again.

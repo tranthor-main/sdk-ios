@@ -187,7 +187,7 @@ final class InAppMessageView: UIView {
             let font = inAppFont(palette.fontFamily, size: (layout == .banner ? 14 : 16) * textScale, weight: .semibold)
             configuration.attributedTitle = AttributedString(model.label, attributes: AttributeContainer([.font: font]))
             configuration.titleAlignment = .center
-            configuration.titleLineBreakMode = .byTruncatingTail
+            configuration.titleLineBreakMode = .byWordWrapping
             configuration.cornerStyle = .fixed
             configuration.background.cornerRadius = palette.cornerRadius
             if index == 0 {

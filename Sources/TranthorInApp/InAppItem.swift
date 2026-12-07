@@ -60,6 +60,8 @@ public struct InAppImage: Sendable, Equatable {
     public let alt: String
     /// Above the text, or behind it under a dark gradient.
     public let placement: Placement
+    /// The app's `allowedImageHosts`, which every view drawing this image keeps to. Nil allows any `https` host.
+    var allowedHosts: [String]?
 }
 
 /// The text, image and actions of an item.
@@ -117,7 +119,7 @@ public struct InAppTheme: Sendable, Equatable {
 extension InAppItem {
     /// Reads one item of schema version 1. The server types `content` and `theme` as open objects, so everything the
     /// SDK draws is narrowed here: a value of the wrong shape is left out, and an unreadable item is nil.
-    static func parse(_ value: JSONValue) -> InAppItem? {
+    static func parse(_ value: JSONValue, imageHosts: [String]? = nil) -> InAppItem? {
         guard value["v"]?.number == 1,
               let id = text(value["id"]),
               let kind = value["kind"]?.string.flatMap(Kind.init),
@@ -129,7 +131,7 @@ extension InAppItem {
             pinned: value["pinned"]?.bool == true, read: value["read"]?.bool == true,
             state: text(value["state"]) ?? "pending",
             createdAt: value["createdAt"]?.string.flatMap(parseDate) ?? .distantPast, expiresAt: expiresAt,
-            content: InAppContent.parse(value["content"]), theme: InAppTheme.parse(value["theme"]))
+            content: InAppContent.parse(value["content"], imageHosts: imageHosts), theme: InAppTheme.parse(value["theme"]))
     }
 }
 
@@ -145,7 +147,7 @@ func parseDate(_ value: String) -> Date? {
 }
 
 extension InAppContent {
-    static func parse(_ value: JSONValue?) -> InAppContent {
+    static func parse(_ value: JSONValue?, imageHosts: [String]?) -> InAppContent {
         let buttons = (value?["buttons"]?.array ?? []).compactMap { raw -> InAppButton? in
             guard let id = text(raw["id"]), let label = text(raw["label"]) else { return nil }
             if raw["action"]?["type"]?.string == "dismiss" { return InAppButton(id: id, label: label, action: .dismiss) }
@@ -156,7 +158,7 @@ extension InAppContent {
         if let raw = value?["image"], let link = raw["url"]?.string, InAppLinks.isSafe(link),
            link.lowercased().hasPrefix("https://"), let url = URL(string: link) {
             image = InAppImage(url: url, alt: text(raw["alt"]) ?? "",
-                               placement: raw["placement"]?.string == "behind" ? .behind : .above)
+                               placement: raw["placement"]?.string == "behind" ? .behind : .above, allowedHosts: imageHosts)
         }
         var banner: Banner?
         if let raw = value?["banner"], raw.object != nil {

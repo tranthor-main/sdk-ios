@@ -1,6 +1,6 @@
 import Foundation
 
-/// Identity tokens (ADR-0046): a JWT the business's backend signs for one user ID. The SDK holds no secret and never
+/// Identity tokens: a JWT the business's backend signs for one user ID. The SDK holds no secret and never
 /// verifies one; it reads `exp` only to know when to ask for the next. Tokens live in memory only.
 struct InAppTokens {
     /// Ask for a new token when less than this is left.

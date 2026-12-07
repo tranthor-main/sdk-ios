@@ -28,6 +28,17 @@ final class ExampleInAppModelTests: XCTestCase {
         XCTAssertEqual(settings.token, "a.b.c")
     }
 
+    func testSaysHowARefreshWent() {
+        XCTAssertEqual(ExampleInAppModel.describe(.failed(status: 404, code: "in_app_disabled")),
+                       "In-app messaging is off for this workspace.")
+        XCTAssertEqual(ExampleInAppModel.describe(.failed(status: 401, code: "invalid_write_key")),
+                       "Failed: HTTP 401 invalid_write_key")
+        XCTAssertEqual(ExampleInAppModel.describe(.failed(status: nil, code: nil)), "Failed: no connection")
+        XCTAssertEqual(ExampleInAppModel.describe(.skipped(.identityTokenMissing)),
+                       "Skipped: this user ID needs an identity token.")
+        XCTAssertEqual(ExampleInAppModel.describe(.unchanged), "Connected: feed unchanged")
+    }
+
     func testSaysWhatIsMissing() {
         var settings = ExampleInAppSettings(environment: [:], savedHost: nil, savedUserId: nil, fallbackKey: "")
         XCTAssertEqual(settings.problem, "Enter the write key.")

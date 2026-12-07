@@ -19,6 +19,7 @@ scripts/test-host.sh          # conformance suite on macOS against the mock serv
 scripts/test-simulator.sh     # conformance suite in an iOS simulator, including the lifecycle scenario
 scripts/test-example-simulator.sh   # example app model and UI tests in a simulator
 scripts/test-inapp-simulator.sh     # TranthorInApp in a simulator: headless, renderer behaviour and snapshots
+python3 scripts/test-mint-identity-token.py   # the local identity-token script
 ```
 
 `scripts/test-unit.sh` and `scripts/test-host.sh` need no simulator and are what CI runs. Both accept the usual `swift test` flags; for a thread-sanitizer run use `scripts/test-unit.sh --sanitize=thread` and `TRANTHOR_TSAN=1 scripts/test-host.sh`. Test runs are time-bounded by `scripts/run-bounded.py`; XCTest buffers its output, so the last test name printed does not say which test hung.

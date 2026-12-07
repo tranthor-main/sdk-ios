@@ -115,6 +115,39 @@ final class ReportTests: InAppTestCase {
         }
     }
 
+    func testHoldsReportsWhileTheAppKeepsHandingBackAnExpiredToken() async throws {
+        let h = harness()
+        let provider = Provider(jwt("stale"))
+        var configuration = provider.configuration
+        configuration.autoDisplay = false
+        h.api.answer("events", answer(401, code: "identity_token_expired"))
+        try await h.startSDK()
+        try await h.sdk.identify(userId: "u1")
+        try await h.start(configuration)
+        await h.inApp.report("m1", .shown)
+        await h.advance(1)
+        var pending = await h.inApp.pendingReportCount
+        XCTAssertEqual(pending, 1)
+        h.api.answer("events", .reply(InAppResponse(status: 200)))
+        await h.advance(120)
+        pending = await h.inApp.pendingReportCount
+        XCTAssertEqual(pending, 0)
+    }
+
+    func testAShutDownClientLeavesTheStoredQueueAlone() async throws {
+        let h = harness()
+        try await h.start(manual)
+        h.api.hold()
+        await h.inApp.report("m1", .shown)
+        await h.advance(1)
+        XCTAssertEqual(h.api.eventRequests.count, 1)
+        await h.inApp.shutdown()
+        h.api.release()
+        await h.settle()
+        let pending = await h.inApp.pendingReportCount
+        XCTAssertEqual(pending, 1, "A newer client owns the file now")
+    }
+
     func testHonoursRetryAfterBeforeSendingAgain() async throws {
         let h = harness()
         h.api.answer("events", answer(429, retryAfter: 300), .reply(InAppResponse(status: 200)))

@@ -9,7 +9,7 @@ import TranthorSDK
 /// a few seconds after a track event is sent, and when you call ``refresh()``. Never in the background. While the SDK
 /// is opted out it requests and keeps nothing. Retain the instance.
 public actor TranthorInApp {
-    nonisolated let configuration: InAppConfiguration
+    private let configuration: InAppConfiguration
     private let sdk: TranthorSDK
     private let transport: any InAppTransport
     private let clock: InAppClock
@@ -139,6 +139,10 @@ public actor TranthorInApp {
         flushTimer?.cancel()
         showTimer?.cancel()
         for observer in observers.values { observer.finish() }
+        #if canImport(UIKit)
+        let lifecycle = lifecycle
+        Task { @MainActor in lifecycle?.dispose() }
+        #endif
     }
 
     // MARK: - Reading
@@ -299,7 +303,7 @@ public actor TranthorInApp {
             cache = InAppCachedState(customer: next)
             files.save(cache)
         }
-        items = (cache?.items ?? []).compactMap(InAppItem.parse)
+        items = parse(cache?.items ?? [])
         changed()
     }
 
@@ -390,7 +394,7 @@ public actor TranthorInApp {
         next.etag = response.body?["etag"]?.string
         next.items = served
         cache = next
-        items = served.compactMap(InAppItem.parse)
+        items = parse(served)
         files.save(cache)
         changed()
         return .updated
@@ -491,7 +495,11 @@ public actor TranthorInApp {
         tokens.remove(userId)
         guard let renewed = await renew(userId) else { return Sent(response: response, tokenUnavailable: true) }
         headers["x-tranthor-identity-token"] = renewed
-        return Sent(response: try await post(url, headers, body))
+        let again = try await post(url, headers, body)
+        // An app that keeps handing back an expired token says nothing about what was being sent: hold it.
+        let stillExpired = again.status == 401 && again.code == "identity_token_expired"
+        if stillExpired { tokens.remove(userId) }
+        return Sent(response: again, tokenUnavailable: stillExpired)
     }
 
     private func post(_ url: URL, _ headers: [String: String], _ body: [String: JSONValue]) async throws -> InAppResponse {
@@ -536,7 +544,8 @@ public actor TranthorInApp {
         queue.add(InAppReport(customer: customer, eventId: uuid(), itemId: itemId, type: type.rawValue, at: now,
                               buttonId: buttonId, reason: reason?.rawValue), now: now)
         changed()
-        scheduleFlush(after: Self.reportDelay)
+        // A tap may open a link that leaves the app, so a click does not wait to be batched.
+        scheduleFlush(after: type == .clicked ? 0 : Self.reportDelay)
     }
 
     private func scheduleFlush(after seconds: Double) {
@@ -579,6 +588,8 @@ public actor TranthorInApp {
             let sent: Sent
             do { sent = try await send("events", customer, ["events": .array(batch.map(\.wire))]) }
             catch { reportBackOff(retryAfter: nil); break }
+            // Once shut down, a newer client may own the file: leave it alone. The server ignores a repeat.
+            guard !stopped else { return }
             guard let response = sent.response, !sent.tokenUnavailable else { held.append(customer); continue }
             switch InAppReportQueue.disposition(status: response.status, code: response.code) {
             case .remove:
@@ -644,6 +655,12 @@ public actor TranthorInApp {
             break
         }
         guard session == showSession else { return }
+        // It may have expired or been dealt with while the app was deciding.
+        if let item = next, !live(.message).contains(where: { $0.id == item.id }) {
+            presenting = false
+            pump()
+            return
+        }
         guard let item = next, let presenter, foreground else { presenting = false; return }
         let result = await presenter.present(item, events: events(for: item, generation: generation))
         guard session == showSession else { return }
@@ -698,6 +715,10 @@ public actor TranthorInApp {
     }
 
     // MARK: - What is live
+
+    private func parse(_ served: [JSONValue]) -> [InAppItem] {
+        served.compactMap { InAppItem.parse($0, imageHosts: configuration.allowedImageHosts) }
+    }
 
     private func live(_ kind: InAppItem.Kind) -> [InAppItem] {
         let now = clock.now()

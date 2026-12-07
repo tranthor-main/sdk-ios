@@ -66,6 +66,17 @@ final class MessageViewTests: XCTestCase {
         }
     }
 
+    func testALongButtonLabelWrapsRatherThanBeingCutOff() throws {
+        let long = "Yes, send me the whole autumn collection with every new size and colour as it arrives"
+        let content: [String: JSONValue] = ["buttons": [["id": "primary", "label": .string(long),
+                                                         "action": ["type": "url", "url": "shop://a"]]]]
+        for layout in [InAppMessageView.Layout.sheet, .banner] {
+            let button = try XCTUnwrap(view(item(content: content), layout, scale: 1.4).find("tranthor.button.primary") as? UIButton)
+            XCTAssertGreaterThan(button.bounds.height, 60, "\(layout)")
+            XCTAssertEqual(button.configuration?.titleLineBreakMode, .byWordWrapping)
+        }
+    }
+
     func testTheTitleIsAHeader() throws {
         let title = try XCTUnwrap(view(item()).find("tranthor.title"))
         XCTAssertTrue(title.accessibilityTraits.contains(.header))

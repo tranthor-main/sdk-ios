@@ -2,7 +2,7 @@ import Foundation
 
 /// Which links the SDK may open.
 public enum InAppLinks {
-    // Spec 3.1 names the first five; the others can also run script or show local content.
+    // The last two can also run script or show local content.
     private static let refused: Set<String> = ["javascript", "data", "file", "http", "intent", "vbscript", "blob", "about"]
 
     /// `https://` or an app scheme such as `shop://`, never a scheme that can run code, read files or leave TLS.

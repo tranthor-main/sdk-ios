@@ -26,13 +26,8 @@ public struct TranthorContentCardList: View {
     public var body: some View {
         let inApp = inApp
         InAppCardRows(
-            cards: cards, style: style, image: { _ in nil }, allowedImageHosts: inApp.configuration.allowedImageHosts,
-            onTap: { card in
-                Task {
-                    // Only a card with a link counts as clicked; any tap marks it read.
-                    if card.content.tapAction != nil { await inApp.tap(card) } else { await inApp.markRead(card.id) }
-                }
-            },
+            cards: cards, style: style, image: { _ in nil },
+            onTap: { card in Task { await inApp.tap(card) } },
             onButton: { card, button in Task { await inApp.tap(card, button: button) } },
             onDismiss: { card in Task { await inApp.dismiss(card.id, reason: .swipe) } },
             onSeen: { card in Task { await inApp.reportShown(card.id) } })
@@ -48,7 +43,6 @@ struct InAppCardRows: View {
     let cards: [InAppItem]
     let style: TranthorInAppStyle
     let image: (InAppItem) -> UIImage?
-    var allowedImageHosts: [String]?
     var onTap: @MainActor (InAppItem) -> Void = { _ in }
     var onButton: @MainActor (InAppItem, InAppButton) -> Void = { _, _ in }
     var onDismiss: @MainActor (InAppItem) -> Void = { _ in }
@@ -59,7 +53,7 @@ struct InAppCardRows: View {
             let frame = list.frame(in: .global)
             List {
                 ForEach(cards) { card in
-                    TranthorContentCardView(card: card, image: image(card), style: style, allowedImageHosts: allowedImageHosts,
+                    TranthorContentCardView(card: card, image: image(card), style: style,
                                             onTap: { onTap(card) }, onButton: { onButton(card, $0) })
                         .background(probe(card, in: frame))
                         .swipeActions {
@@ -83,8 +77,11 @@ struct InAppCardRows: View {
             let visible = InAppVisibility.isHalfVisible(row.frame(in: .global), in: list)
             Color.clear.task(id: visible) {
                 guard visible else { return }
-                do { try await Task.sleep(nanoseconds: 1_000_000_000) } catch { return }
-                if UIApplication.shared.applicationState == .active { onSeen(card) }
+                // A second on screen with the app in use; if it was not, give it another.
+                repeat {
+                    do { try await Task.sleep(nanoseconds: 1_000_000_000) } catch { return }
+                } while UIApplication.shared.applicationState != .active
+                onSeen(card)
             }
         }
     }

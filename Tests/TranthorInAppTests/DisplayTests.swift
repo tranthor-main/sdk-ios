@@ -48,6 +48,17 @@ final class DisplayTests: InAppTestCase {
 
     @MainActor final class Gate { var open = false }
 
+    func testDoesNotShowAMessageThatExpiredWhileTheAppWasAsked() async throws {
+        let h = harness()
+        h.api.answer("feed", feed([rawItem("m1")]), feed([], unchanged: true))
+        let clock = h.clock
+        try await h.start(InAppConfiguration(shouldShow: { item in
+            clock.jump(item.expiresAt.timeIntervalSince(clock.now) + 1)
+            return true
+        }))
+        XCTAssertEqual(h.presenter.ids, [])
+    }
+
     func testNeverShowsInManualModeInTheBackgroundOrForACard() async throws {
         let manual = harness()
         manual.api.answer("feed", feed([rawItem("m1")]))
@@ -168,6 +179,34 @@ final class DisplayTests: InAppTestCase {
     }
 
     @MainActor final class Actions { var all: [InAppAction] = [] }
+
+    func testATapOnSomethingWithNoActionIsNotAClick() async throws {
+        let h = harness()
+        h.api.answer("feed", feed([rawItem("m1"), rawCard("c1")]))
+        var configuration = InAppConfiguration(appId: "com.example.app")
+        configuration.autoDisplay = false
+        try await h.start(configuration)
+        let snapshot = await h.inApp.snapshot
+        await h.inApp.tap(try XCTUnwrap(snapshot.messages.first))
+        await h.inApp.tap(try XCTUnwrap(snapshot.cards.first))
+        await h.advance(2)
+        XCTAssertEqual(lines(h), ["c1 read"], "A card is read by any tap; nothing was clicked")
+        let messages = await h.messageIds
+        XCTAssertEqual(messages, ["m1"], "The message is still waiting")
+    }
+
+    func testSendsAClickAtOnceBecauseTheLinkMayLeaveTheApp() async throws {
+        let h = harness()
+        h.api.answer("feed", feed([rawItem("m1")]))
+        var configuration = InAppConfiguration(appId: "com.example.app")
+        configuration.autoDisplay = false
+        try await h.start(configuration)
+        let messages = await h.inApp.snapshot.messages
+        let message = try XCTUnwrap(messages.first)
+        await h.inApp.tap(message, button: message.content.buttons.first)
+        await h.advance(0)
+        XCTAssertEqual(lines(h), ["m1 clicked primary"])
+    }
 
     func testATapOnACardMarksItReadAndNotNowOnlyDismissesIt() async throws {
         let h = harness()

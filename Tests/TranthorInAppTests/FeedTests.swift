@@ -122,6 +122,26 @@ final class FeedTests: InAppTestCase {
     }
 }
 
+/// What the app allows travels with each image, so every view that draws it keeps to it.
+@MainActor
+final class ImageHostTests: InAppTestCase {
+    func testEveryImageCarriesTheConfiguredHosts() async throws {
+        let h = harness()
+        let content: JSONValue = ["title": "A", "image": ["url": "https://cdn.example.com/a.png", "placement": "above"]]
+        h.api.answer("feed", feed([rawCard("c1", ["content": content])]))
+        var configuration = InAppConfiguration(allowedImageHosts: ["cdn.example.com"], appId: "com.example.app")
+        try await h.start(configuration)
+        var cards = await h.inApp.snapshot.cards
+        XCTAssertEqual(cards.first?.content.image?.allowedHosts, ["cdn.example.com"])
+        // From the cache too, under whatever the app allows now.
+        configuration.allowedImageHosts = ["other.example.com"]
+        h.api.answer("feed", .offline)
+        try await h.relaunch(configuration)
+        cards = await h.inApp.snapshot.cards
+        XCTAssertEqual(cards.first?.content.image?.allowedHosts, ["other.example.com"])
+    }
+}
+
 /// When the SDK fetches.
 @MainActor
 final class ScheduleTests: InAppTestCase {

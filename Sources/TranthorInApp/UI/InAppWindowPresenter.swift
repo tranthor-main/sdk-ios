@@ -1,4 +1,6 @@
 #if canImport(UIKit)
+import CallKit
+import PhotosUI
 import UIKit
 
 /// What the presenter asks the device, so tests can answer for it.
@@ -10,6 +12,10 @@ struct InAppSystem {
     var windowScene: @MainActor () -> UIWindowScene?
     var loadImage: @MainActor (URL) async -> UIImage?
     var sleep: @MainActor (Double) async throws -> Void
+    var notifications = NotificationCenter.default
+    /// An incoming or ongoing call can leave the app active, so it is asked about separately.
+    var isOnCall: @MainActor () -> Bool = { calls.calls.contains { !$0.hasEnded } }
+    @MainActor private static let calls = CXCallObserver()
 
     @MainActor static var live: InAppSystem { live(allowedImageHosts: nil) }
 
@@ -25,7 +31,7 @@ struct InAppSystem {
     }
 
     /// A foreground scene whose first screen is up, with no system alert, share sheet or picker over it. A permission
-    /// prompt or an incoming call makes the app inactive, which waits too.
+    /// prompt makes the app inactive, which waits too.
     @MainActor private static func readyScene() -> UIWindowScene? {
         let application = UIApplication.shared
         guard application.applicationState == .active else { return nil }
@@ -35,7 +41,7 @@ struct InAppSystem {
                   var top = window.rootViewController, top.viewIfLoaded?.window != nil else { continue }
             while let next = top.presentedViewController { top = next }
             if top is UIAlertController || top is UIActivityViewController || top is UIImagePickerController
-                || top is UIDocumentPickerViewController { return nil }
+                || top is UIDocumentPickerViewController || top is PHPickerViewController { return nil }
             return scene
         }
         return nil
@@ -83,6 +89,14 @@ final class InAppWindowPresenter: NSObject, InAppPresenting {
     init(system: InAppSystem) {
         self.system = system
         super.init()
+        system.notifications.addObserver(self, selector: #selector(sceneDisconnected(_:)),
+                                         name: UIScene.didDisconnectNotification, object: nil)
+    }
+
+    /// A closed window takes its message with it; without this the next one would wait for it for ever.
+    @objc private func sceneDisconnected(_ notification: Notification) {
+        guard let scene = window?.windowScene, notification.object as? UIScene === scene else { return }
+        dismiss()
     }
 
     convenience init(allowedImageHosts: [String]?) {
@@ -90,7 +104,7 @@ final class InAppWindowPresenter: NSObject, InAppPresenting {
     }
 
     func present(_ item: InAppItem, events: InAppPresentationEvents) async -> InAppPresentation {
-        guard session == nil, system.windowScene() != nil else { return .notReady }
+        guard session == nil, !system.isOnCall(), system.windowScene() != nil else { return .notReady }
         epoch += 1
         let mine = epoch
         var image: UIImage?
@@ -99,7 +113,7 @@ final class InAppWindowPresenter: NSObject, InAppPresenting {
             // Without its picture a message still says something, if it has words.
             if image == nil, item.content.title == nil, item.content.body == nil { return .skipped }
         }
-        guard mine == epoch, session == nil, let scene = system.windowScene() else { return .notReady }
+        guard mine == epoch, session == nil, !system.isOnCall(), let scene = system.windowScene() else { return .notReady }
         return await withCheckedContinuation { continuation in
             show(item, image: image, in: scene, events: events, continuation: continuation)
         }

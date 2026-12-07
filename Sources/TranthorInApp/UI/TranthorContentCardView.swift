@@ -34,7 +34,6 @@ public struct TranthorInAppStyle: Sendable {
 public struct TranthorContentCardView: View {
     private let card: InAppItem
     private let style: TranthorInAppStyle
-    private let allowedImageHosts: [String]?
     private let onTap: (@MainActor () -> Void)?
     private let onButton: (@MainActor (InAppButton) -> Void)?
     private let preloaded: UIImage?
@@ -42,17 +41,16 @@ public struct TranthorContentCardView: View {
     @Environment(\.sizeCategory) private var sizeCategory
 
     /// Creates a card view. `onTap` is for a tap on the card itself.
-    public init(card: InAppItem, style: TranthorInAppStyle = TranthorInAppStyle(), allowedImageHosts: [String]? = nil,
+    public init(card: InAppItem, style: TranthorInAppStyle = TranthorInAppStyle(),
                 onTap: (@MainActor () -> Void)? = nil, onButton: (@MainActor (InAppButton) -> Void)? = nil) {
-        self.init(card: card, image: nil, style: style, allowedImageHosts: allowedImageHosts, onTap: onTap, onButton: onButton)
+        self.init(card: card, image: nil, style: style, onTap: onTap, onButton: onButton)
     }
 
-    init(card: InAppItem, image: UIImage?, style: TranthorInAppStyle = TranthorInAppStyle(), allowedImageHosts: [String]? = nil,
+    init(card: InAppItem, image: UIImage?, style: TranthorInAppStyle = TranthorInAppStyle(),
          onTap: (@MainActor () -> Void)? = nil, onButton: (@MainActor (InAppButton) -> Void)? = nil) {
         self.card = card
         self.preloaded = image
         self.style = style
-        self.allowedImageHosts = allowedImageHosts
         self.onTap = onTap
         self.onButton = onButton
     }
@@ -114,8 +112,8 @@ public struct TranthorContentCardView: View {
         .accessibilityElement(children: .contain)
         .accessibilityAction { onTap?() }
         .task(id: card.content.image?.url) {
-            guard preloaded == nil, let url = card.content.image?.url else { return }
-            downloaded = await InAppImageLoader(allowedHosts: allowedImageHosts).image(url)
+            guard preloaded == nil, let wanted = card.content.image else { return }
+            downloaded = await InAppImageLoader(allowedHosts: wanted.allowedHosts).image(wanted.url)
         }
     }
 
