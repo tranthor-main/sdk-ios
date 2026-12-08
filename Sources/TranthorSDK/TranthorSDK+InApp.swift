@@ -36,7 +36,12 @@ extension TranthorSDK {
             return cached
         }
         let renewed = await renew(userId)
-        guard state.userId == userId else { return nil }
+        guard !stopped else { return nil }
+        guard !state.optedOut, state.userId == userId else {
+            // They opted out or signed out while the provider was answering: what it gave is not kept for them.
+            if pruneTokens(keepCurrent: !state.optedOut) { persistDeliveryState() }
+            return nil
+        }
         let usable = state.identityTokens.fresh(for: userId, nowMs: now(), minValidityMs: -tokenGraceMs)
         return renewed || usable != refused ? usable : nil
     }

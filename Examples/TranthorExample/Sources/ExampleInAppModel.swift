@@ -7,7 +7,7 @@ struct ExampleInAppSettings: Equatable {
     var host: String
     var writeKey: String
     var userId: String
-    /// An identity token (a signed JWT). Kept in memory only.
+    /// An identity token (a signed JWT). The screen does not save it; the SDK keeps it with its own state.
     var token: String
 
     init(environment: [String: String], savedHost: String?, savedUserId: String?, fallbackKey: String) {

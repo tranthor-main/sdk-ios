@@ -356,6 +356,43 @@ final class IdentityTests: InAppTestCase {
         try await h.start()
     }
 
+    private func anyFile(_ h: Harness, holds text: String) -> Bool {
+        let files = FileManager.default.enumerator(at: h.root, includingPropertiesForKeys: nil)?.allObjects as? [URL] ?? []
+        return files.contains { (try? String(contentsOf: $0, encoding: .utf8))?.contains(text) ?? false }
+    }
+
+    func testOptingOutWhileTheProviderAnswersSendsNothingAndKeepsNoToken() async throws {
+        let h = harness()
+        let provider = Provider(jwt("late"))
+        provider.hold()
+        try await signedIn(h, provider)
+        XCTAssertEqual(provider.calls, ["u1"])
+        try await h.sdk.optOut()
+        provider.release()
+        await h.settle()
+        XCTAssertEqual(h.api.count, 0)
+        XCTAssertFalse(anyFile(h, holds: jwt("late")))
+    }
+
+    func testResettingWhileTheProviderAnswersKeepsNoTokenForTheUserWhoLeft() async throws {
+        let h = harness()
+        let provider = Provider(jwt("old", expiresIn: 30), jwt("late"))
+        h.provider = provider
+        try await h.startSDK()
+        try await h.sdk.identify(userId: "u1")
+        // Their own events go first: while any are queued the SDK keeps their token.
+        try await h.sdk.flush()
+        provider.hold()
+        try await h.start()
+        XCTAssertEqual(provider.calls, ["u1", "u1"])
+        try await h.sdk.reset()
+        await h.settle()
+        provider.release()
+        await h.settle()
+        XCTAssertFalse(h.api.sent.contains { $0.body["userId"] == "u1" })
+        XCTAssertFalse(anyFile(h, holds: jwt("late")))
+    }
+
     func testSendsTheUsersTokenInAHeaderNeverInTheBodyOrInItsOwnFiles() async throws {
         let h = harness()
         let provider = Provider(jwt("secret-token"))

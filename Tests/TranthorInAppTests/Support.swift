@@ -261,14 +261,34 @@ final class Provider: @unchecked Sendable {
     private let lock = NSLock()
     private var tokens: [String?]
     private var asked: [String] = []
+    private var held: [CheckedContinuation<Void, Never>] = []
+    private var holding = false
     init(_ tokens: String?...) { self.tokens = tokens }
     var calls: [String] { lock.withLock { asked } }
+    /// Calls from now on answer only after `release()`.
+    func hold() { lock.withLock { holding = true } }
+    func release() {
+        let waiting = lock.withLock { () -> [CheckedContinuation<Void, Never>] in
+            holding = false
+            defer { held = [] }
+            return held
+        }
+        waiting.forEach { $0.resume() }
+    }
     var provide: @Sendable (String) async throws -> String? {
         { user in
-            self.lock.withLock { () -> String? in
+            let token = self.lock.withLock { () -> String? in
                 self.asked.append(user)
                 return self.tokens.count > 1 ? self.tokens.removeFirst() : self.tokens.first ?? nil
             }
+            await withCheckedContinuation { continuation in
+                let waits = self.lock.withLock { () -> Bool in
+                    if self.holding { self.held.append(continuation) }
+                    return self.holding
+                }
+                if !waits { continuation.resume() }
+            }
+            return token
         }
     }
 }

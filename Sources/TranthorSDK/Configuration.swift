@@ -33,7 +33,8 @@ public struct Configuration: Sendable {
     /// user's cached token is missing or has less than 60 seconds left, and again after the server refuses a token.
     /// The token is a JWT your own backend signs for that user ID; the SDK never verifies it and never logs it. Throwing
     /// or returning nil means "no token for this user": the batch is still sent with the tokens the SDK has, and the
-    /// provider is not called again for 60 seconds, and a batch held for lack of a token waits that long. Optional.
+    /// provider is not called again for 60 seconds, and a batch held for lack of a token waits that long. `TranthorInApp`
+    /// asks it too, for its own requests. Optional.
     public let identityTokenProvider: (@Sendable (String) async throws -> String?)?
     /// The app ID sent with every request. Default: the app's bundle identifier. An empty value uses the default. Nil
     /// when the app has no bundle identifier and none was given, and then no app ID is sent.
