@@ -183,7 +183,7 @@ final class DisplayTests: InAppTestCase {
     func testATapOnSomethingWithNoActionIsNotAClick() async throws {
         let h = harness()
         h.api.answer("feed", feed([rawItem("m1"), rawCard("c1")]))
-        var configuration = InAppConfiguration(appId: "com.example.app")
+        var configuration = InAppConfiguration()
         configuration.autoDisplay = false
         try await h.start(configuration)
         let snapshot = await h.inApp.snapshot
@@ -198,7 +198,7 @@ final class DisplayTests: InAppTestCase {
     func testSendsAClickAtOnceBecauseTheLinkMayLeaveTheApp() async throws {
         let h = harness()
         h.api.answer("feed", feed([rawItem("m1")]))
-        var configuration = InAppConfiguration(appId: "com.example.app")
+        var configuration = InAppConfiguration()
         configuration.autoDisplay = false
         try await h.start(configuration)
         let messages = await h.inApp.snapshot.messages

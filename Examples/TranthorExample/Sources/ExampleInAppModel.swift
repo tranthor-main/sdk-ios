@@ -76,13 +76,14 @@ final class ExampleInAppModel: ObservableObject {
             self.sdk = sdk
             // Another person, or none, starts from a clean identity.
             if let current = await sdk.userId, current != settings.userId { try await sdk.reset() }
-            if !settings.userId.isEmpty { try await sdk.identify(userId: settings.userId) }
+            let token = settings.token.trimmingCharacters(in: .whitespacesAndNewlines)
+            // A real app passes an `identityTokenProvider` to `Configuration` instead, so the token can be renewed.
+            if !settings.userId.isEmpty {
+                try await sdk.identify(userId: settings.userId, identityToken: token.isEmpty ? nil : token)
+            }
             anonymousId = await sdk.anonymousId
 
-            let token = settings.token.trimmingCharacters(in: .whitespacesAndNewlines)
-            let provider: (@Sendable (String) async throws -> String?)? = token.isEmpty ? nil : { @Sendable _ in token }
             let inApp = await TranthorInApp(configuration: InAppConfiguration(
-                identityTokenProvider: provider,
                 // Short, so a second test message does not wait half a minute.
                 minimumIntervalSeconds: 5,
                 onAction: { [weak self] action, item in

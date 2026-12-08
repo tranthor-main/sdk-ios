@@ -48,8 +48,9 @@ public actor TranthorInApp {
     private var refusedWait = Date.distantPast
 
     // Identity.
-    private var tokens = InAppTokens()
-    private var providerWait = Date.distantPast
+    /// The token the last refused feed request carried, so the next one asks for another.
+    private var refusedToken: String?
+    private var tokenRevision = 0
 
     // Reports.
     private var queue: InAppReportQueue
@@ -290,6 +291,14 @@ public actor TranthorInApp {
         }
         optedOut = false
         let next = InAppCustomer(userId: identity.userId, anonymousId: identity.anonymousId)
+        if identity.tokenRevision != tokenRevision {
+            // A new token is something new to try: no waiting out the last refusal, and held reports can go.
+            tokenRevision = identity.tokenRevision
+            refusedToken = nil
+            refusedWait = .distantPast
+            lastFetch = nil
+            scheduleFlush(after: Self.reportDelay)
+        }
         guard next != customer else { return }
         let previous = customer ?? cache?.customer
         customer = next
@@ -310,9 +319,8 @@ public actor TranthorInApp {
     /// Forgets everything held for the previous customer in memory, and takes their message off the screen.
     private func changeCustomer() {
         generation += 1
-        tokens.keepOnly(customer?.userId)
+        refusedToken = nil
         refusedWait = .distantPast
-        providerWait = .distantPast
         lastFetch = nil
         finished = []
         declined = []
@@ -381,7 +389,7 @@ public actor TranthorInApp {
         }
         guard generation == self.generation, !stopped else { return .skipped(.customerChanged) }
         guard let response = sent.response else { return .skipped(.identityTokenMissing) }
-        guard response.status == 200, let served = response.body?["items"]?.array else { return refused(response) }
+        guard response.status == 200, let served = response.body?["items"]?.array else { return refused(response, token: sent.token) }
         failures = 0
         serverWait = .distantPast
         refusedWait = .distantPast
@@ -400,7 +408,7 @@ public actor TranthorInApp {
         return .updated
     }
 
-    private func refused(_ response: InAppResponse) -> InAppRefreshResult {
+    private func refused(_ response: InAppResponse, token: String?) -> InAppRefreshResult {
         let status = response.status
         if status == 404, response.code == "in_app_disabled" {
             // The workspace switched in-app off: nothing cached should be shown either.
@@ -417,7 +425,8 @@ public actor TranthorInApp {
         } else {
             // A refusal the SDK cannot fix: wait for the app to sort out its key or its token signing.
             refusedWait = clock.now().addingTimeInterval(300)
-            if status == 401 || status == 403, let userId = customer?.userId { tokens.remove(userId) }
+            // Only a refusal of the token itself: a bad write key says nothing about it.
+            if status == 401 || status == 403, response.code?.hasPrefix("identity_") == true { refusedToken = token }
         }
         return .failed(status: status, code: response.code)
     }
@@ -474,6 +483,8 @@ public actor TranthorInApp {
         var response: InAppResponse?
         /// The token had expired and no new one could be had.
         var tokenUnavailable = false
+        /// The identity token that went with the answer.
+        var token: String?
     }
 
     /// One request for one customer, with their token. An expired token is renewed and the request sent once more.
@@ -482,44 +493,30 @@ public actor TranthorInApp {
         guard let url = URL(string: base + route) else { throw URLError(.badURL) }
         var body = fields
         var headers = ["Authorization": sdk.apiWriteKey, "Content-Type": "application/json"]
-        if let appId = configuration.appId, !appId.isEmpty { headers["x-tranthor-app-id"] = appId }
+        if let appId = sdk.apiAppId { headers["x-tranthor-app-id"] = appId }
         guard let userId = customer.userId else {
             body["anonymousId"] = .string(customer.anonymousId ?? "")
             return Sent(response: try await post(url, headers, body))
         }
         body["userId"] = .string(userId)
-        guard let token = await token(for: userId) else { return Sent() }
+        guard let token = await sdk.identityToken(for: userId, refused: refusedToken) else { return Sent() }
         headers["x-tranthor-identity-token"] = token
         let response = try await post(url, headers, body)
-        guard response.status == 401, response.code == "identity_token_expired" else { return Sent(response: response) }
-        tokens.remove(userId)
-        guard let renewed = await renew(userId) else { return Sent(response: response, tokenUnavailable: true) }
+        guard response.status == 401, response.code == "identity_token_expired" else {
+            return Sent(response: response, token: token)
+        }
+        guard let renewed = await sdk.identityToken(for: userId, refused: token) else {
+            return Sent(response: response, tokenUnavailable: true, token: token)
+        }
         headers["x-tranthor-identity-token"] = renewed
         let again = try await post(url, headers, body)
         // An app that keeps handing back an expired token says nothing about what was being sent: hold it.
         let stillExpired = again.status == 401 && again.code == "identity_token_expired"
-        if stillExpired { tokens.remove(userId) }
-        return Sent(response: again, tokenUnavailable: stillExpired)
+        return Sent(response: again, tokenUnavailable: stillExpired, token: renewed)
     }
 
     private func post(_ url: URL, _ headers: [String: String], _ body: [String: JSONValue]) async throws -> InAppResponse {
         try await transport.post(InAppRequest(url: url, headers: headers, body: JSONEncoder().encode(JSONValue.object(body))))
-    }
-
-    private func token(for userId: String) async -> String? {
-        if let fresh = tokens.token(for: userId, now: clock.now(), minimum: InAppTokens.renewBelow) { return fresh }
-        if let renewed = await renew(userId) { return renewed }
-        return tokens.token(for: userId, now: clock.now(), minimum: -InAppTokens.usableAfterExpiry)
-    }
-
-    private func renew(_ userId: String) async -> String? {
-        guard let provider = configuration.identityTokenProvider, clock.now() >= providerWait else { return nil }
-        let token = await askIdentityProvider(provider, userId: userId, timeout: 20, clock: clock)
-        // The customer may have changed while the provider worked.
-        guard customer?.userId == userId || queue.reports.contains(where: { $0.customer.userId == userId }) else { return nil }
-        if let token { tokens.set(token, for: userId) }
-        else { providerWait = clock.now().addingTimeInterval(60) }
-        return token
     }
 
     // MARK: - Reports

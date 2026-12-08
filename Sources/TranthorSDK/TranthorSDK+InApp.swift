@@ -6,6 +6,8 @@ package struct SDKIdentity: Sendable, Equatable {
     package let anonymousId: String
     package let optedOut: Bool
     package let revision: Int
+    /// Rises each time `identify` is given an identity token.
+    package let tokenRevision: Int
 }
 
 /// What the in-app module listens for.
@@ -18,10 +20,26 @@ package enum SDKSignal: Sendable {
 
 extension TranthorSDK {
     package var identity: SDKIdentity {
-        SDKIdentity(userId: state.userId, anonymousId: state.anonymousId, optedOut: state.optedOut, revision: identityRevision)
+        SDKIdentity(userId: state.userId, anonymousId: state.anonymousId, optedOut: state.optedOut, revision: identityRevision,
+                    tokenRevision: suppliedTokenRevision)
     }
     package nonisolated var apiHost: String { configuration.host }
     package nonisolated var apiWriteKey: String { configuration.writeKey }
+    package nonisolated var apiAppId: String? { configuration.appId }
+
+    /// The signed-in user's identity token: the one delivery uses, renewed through the app's provider when it is
+    /// missing or about to expire. `refused` is a token the server turned down; it is only handed back if the provider
+    /// gives it again. It stays in the cache, which delivery owns and which may hold the only copy the app gave.
+    package func identityToken(for userId: String, refused: String? = nil) async -> String? {
+        guard !stopped, !state.optedOut, state.userId == userId else { return nil }
+        if let cached = state.identityTokens.fresh(for: userId, nowMs: now(), minValidityMs: renewBelowMs), cached != refused {
+            return cached
+        }
+        let renewed = await renew(userId)
+        guard state.userId == userId else { return nil }
+        let usable = state.identityTokens.fresh(for: userId, nowMs: now(), minValidityMs: -tokenGraceMs)
+        return renewed || usable != refused ? usable : nil
+    }
     /// The folder this instance stores its queue in; a companion module keeps its files below it.
     package var storageFolder: URL { store.url.deletingLastPathComponent() }
     /// Writes a file as the SDK writes its own: atomic, protected until first unlock, excluded from backup.

@@ -117,8 +117,8 @@ final class ReportTests: InAppTestCase {
 
     func testHoldsReportsWhileTheAppKeepsHandingBackAnExpiredToken() async throws {
         let h = harness()
-        let provider = Provider(jwt("stale"))
-        var configuration = provider.configuration
+        h.provider = Provider(jwt("stale"))
+        var configuration = InAppConfiguration()
         configuration.autoDisplay = false
         h.api.answer("events", answer(401, code: "identity_token_expired"))
         try await h.startSDK()
@@ -206,7 +206,8 @@ final class ReportTests: InAppTestCase {
     func testClearsThePreviousUsersReportsAndMarksOnResetAndOnADifferentUser() async throws {
         for change in ["reset", "other"] {
             let h = harness()
-            var configuration = Provider(jwt("a")).configuration
+            h.provider = Provider(jwt("a"))
+            var configuration = InAppConfiguration()
             configuration.autoDisplay = false
             h.api.answer("events", .offline)
             try await h.startSDK()
@@ -222,7 +223,8 @@ final class ReportTests: InAppTestCase {
 
     func testDropsTheLoggedOutUsersReportsEvenWhenTheResetWasMissed() async throws {
         let h = harness()
-        var configuration = Provider(jwt("a")).configuration
+        h.provider = Provider(jwt("a"))
+        var configuration = InAppConfiguration()
         configuration.autoDisplay = false
         h.api.answer("events", .offline)
         try await h.startSDK()
@@ -239,7 +241,8 @@ final class ReportTests: InAppTestCase {
     func testStillSendsAnAnonymousVisitorsReportsAfterTheySignInWithoutAToken() async throws {
         let h = harness()
         h.api.answer("events", .offline)
-        var configuration = Provider(jwt("a")).configuration
+        h.provider = Provider(jwt("a"))
+        var configuration = InAppConfiguration()
         configuration.autoDisplay = false
         try await h.start(configuration)
         let anonymous = await h.sdk.anonymousId
@@ -255,7 +258,8 @@ final class ReportTests: InAppTestCase {
 
     func testAReportMadeRightAfterIdentifyBelongsToTheNewCustomer() async throws {
         let h = harness()
-        var configuration = Provider(jwt("a")).configuration
+        h.provider = Provider(jwt("a"))
+        var configuration = InAppConfiguration()
         configuration.autoDisplay = false
         try await h.start(configuration)
         try await h.sdk.identify(userId: "u1")

@@ -12,18 +12,21 @@ Add the `TranthorInApp` product, then create one instance after the SDK and keep
 import TranthorInApp
 import TranthorSDK
 
-let sdk = try await TranthorSDK.configure(Configuration(writeKey: "<your write key>"))
+let sdk = try await TranthorSDK.configure(Configuration(
+    writeKey: "<your write key>",
+    identityTokenProvider: { userId in try await myBackend.tranthorToken(for: userId) }))
 let inApp = await TranthorInApp(configuration: InAppConfiguration(
-    identityTokenProvider: { userId in try await myBackend.tranthorToken(for: userId) },
     allowedLinkPrefixes: ["myapp://", "https://shop.example.com/"]
 ), sdk: sdk)
 ```
 
-It uses the SDK's host and write key, and follows whoever the SDK has signed in: `identify` and `reset` change the feed.
+It uses the SDK's host, write key, app ID and identity tokens, and follows whoever the SDK has signed in: `identify` and `reset` change the feed.
 
 ## Identity tokens
 
-Reading a signed-in customer's feed needs an **identity token**: a short-lived JWT your server signs with an identity secret from Tranthor. Without `identityTokenProvider`, nothing is requested for a signed-in customer (anonymous visitors are still served). The token stays in memory; the SDK never stores or logs it. Never put the identity secret in an app.
+Reading a signed-in customer's feed always needs an **identity token**, whatever your workspace's verification mode: a JWT your server signs for that user ID. `TranthorInApp` uses the SDK's own tokens, from `Configuration.identityTokenProvider` or `identify(userId:identityToken:)` (see [Verified identity](../README.md#verified-identity), including how the SDK stores them). Without either, nothing is requested for a signed-in customer; anonymous visitors are still served. Never put the identity secret in an app.
+
+When the server says a token has expired, the provider is asked for a new one and the request is sent once more; reports wait on the device until a token is accepted. Passing a new token to `identify` retries at once.
 
 ## Messages
 

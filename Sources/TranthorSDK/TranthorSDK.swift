@@ -65,6 +65,7 @@ public actor TranthorSDK {
     /// The in-app module's listeners (see TranthorSDK+InApp).
     var signalListeners: [UUID: AsyncStream<SDKSignal>.Continuation] = [:]
     var identityRevision = 0
+    var suppliedTokenRevision = 0
     #if canImport(UIKit)
     private var lifecycle: LifecycleObserver?
     #endif
@@ -226,6 +227,7 @@ public actor TranthorSDK {
             // Only once the event is stored: a failed write leaves the hold, and its retry, as they were.
             if endsHold { endHold(); beginCycle() }
         } catch { state.userId = previousUserId; state.anonymousId = previousAnonymousId; state.identityTokens = previousTokens; state.identityTokenSupplied = previousSupplied; throw error }
+        if user != nil, identityToken?.isEmpty == false { suppliedTokenRevision += 1 }
         identityDidChange()
     }
     /// Queues an event with a name and optional properties. Ignored while opted out.

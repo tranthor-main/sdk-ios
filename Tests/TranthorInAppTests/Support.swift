@@ -169,6 +169,9 @@ final class Harness {
     var sdk: TranthorSDK!
     var inApp: TranthorInApp!
     var opened: [URL] = []
+    /// The core's identity options: in-app takes both from the SDK it is given.
+    var provider: Provider?
+    var appId = "com.example.app"
     private var ids = Counter()
 
     final class Counter: @unchecked Sendable {
@@ -182,13 +185,16 @@ final class Harness {
     }
 
     func startSDK(writeKey: String = "Basic abc", host: String = "http://api.test") async throws {
+        let clock = clock
         sdk = try await TranthorSDK(configuration: Configuration(writeKey: writeKey, host: host, batchSize: 100,
-            flushIntervalMs: 3_600_000, automaticContext: false, storageNamespace: "inapp", storageDirectory: root),
-            transport: Accepting(), sleep: { _ in try await Task.sleep(nanoseconds: 3_600_000_000_000) })
+            flushIntervalMs: 3_600_000, automaticContext: false, storageNamespace: "inapp", storageDirectory: root,
+            identityTokenProvider: provider?.provide, appId: appId),
+            transport: Accepting(), sleep: { _ in try await Task.sleep(nanoseconds: 3_600_000_000_000) },
+            now: { clock.now.timeIntervalSince1970 * 1000 })
     }
 
     @discardableResult
-    func start(_ configuration: InAppConfiguration = InAppConfiguration(appId: "com.example.app"),
+    func start(_ configuration: InAppConfiguration = InAppConfiguration(),
                foreground: Bool = true) async throws -> TranthorInApp {
         if sdk == nil { try await startSDK() }
         let counter = ids
@@ -200,7 +206,7 @@ final class Harness {
     }
 
     /// A new process on the same disk.
-    func relaunch(_ configuration: InAppConfiguration = InAppConfiguration(appId: "com.example.app"),
+    func relaunch(_ configuration: InAppConfiguration = InAppConfiguration(),
                   foreground: Bool = true) async throws {
         await inApp?.shutdown()
         await sdk?.shutdown()
@@ -257,12 +263,12 @@ final class Provider: @unchecked Sendable {
     private var asked: [String] = []
     init(_ tokens: String?...) { self.tokens = tokens }
     var calls: [String] { lock.withLock { asked } }
-    var configuration: InAppConfiguration {
-        InAppConfiguration(identityTokenProvider: { user in
+    var provide: @Sendable (String) async throws -> String? {
+        { user in
             self.lock.withLock { () -> String? in
                 self.asked.append(user)
                 return self.tokens.count > 1 ? self.tokens.removeFirst() : self.tokens.first ?? nil
             }
-        }, appId: "com.example.app")
+        }
     }
 }

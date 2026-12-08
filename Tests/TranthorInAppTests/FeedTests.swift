@@ -129,7 +129,7 @@ final class ImageHostTests: InAppTestCase {
         let h = harness()
         let content: JSONValue = ["title": "A", "image": ["url": "https://cdn.example.com/a.png", "placement": "above"]]
         h.api.answer("feed", feed([rawCard("c1", ["content": content])]))
-        var configuration = InAppConfiguration(allowedImageHosts: ["cdn.example.com"], appId: "com.example.app")
+        var configuration = InAppConfiguration(allowedImageHosts: ["cdn.example.com"])
         try await h.start(configuration)
         var cards = await h.inApp.snapshot.cards
         XCTAssertEqual(cards.first?.content.image?.allowedHosts, ["cdn.example.com"])
@@ -199,7 +199,8 @@ final class ScheduleTests: InAppTestCase {
 
     func testFetchesAfterIdentifyWithTheUsersFeed() async throws {
         let h = harness()
-        try await h.start(Provider(jwt("a")).configuration)
+        h.provider = Provider(jwt("a"))
+        try await h.start()
         try await h.sdk.identify(userId: "u1")
         await h.settle()
         XCTAssertEqual(h.api.feedRequests.count, 2)
@@ -349,12 +350,13 @@ final class BackoffTests: InAppTestCase {
 @MainActor
 final class IdentityTests: InAppTestCase {
     private func signedIn(_ h: Harness, _ provider: Provider) async throws {
+        h.provider = provider
         try await h.startSDK()
         try await h.sdk.identify(userId: "u1")
-        try await h.start(provider.configuration)
+        try await h.start()
     }
 
-    func testSendsTheUsersTokenInAHeaderNeverInTheBodyOrOnDisk() async throws {
+    func testSendsTheUsersTokenInAHeaderNeverInTheBodyOrInItsOwnFiles() async throws {
         let h = harness()
         let provider = Provider(jwt("secret-token"))
         h.api.answer("feed", feed([rawCard("c1")]))
@@ -367,7 +369,8 @@ final class IdentityTests: InAppTestCase {
             XCTAssertFalse(String(describing: request.body).contains(jwt("secret-token")))
         }
         let files = FileManager.default.enumerator(at: h.root, includingPropertiesForKeys: nil)?.allObjects as? [URL] ?? []
-        for file in files {
+        // The core keeps the token in its state file; in-app copies it nowhere.
+        for file in files where file.lastPathComponent != "state.json" {
             XCTAssertFalse((try? String(contentsOf: file, encoding: .utf8))?.contains(jwt("secret-token")) ?? false, file.lastPathComponent)
         }
     }
@@ -383,7 +386,8 @@ final class IdentityTests: InAppTestCase {
     func testNeverSendsATokenForAnAnonymousCustomer() async throws {
         let h = harness()
         let provider = Provider(jwt("a"))
-        try await h.start(provider.configuration)
+        h.provider = provider
+        try await h.start()
         XCTAssertNil(h.api.feedRequests.first?.headers["x-tranthor-identity-token"])
         XCTAssertEqual(provider.calls, [])
     }
@@ -423,19 +427,57 @@ final class IdentityTests: InAppTestCase {
         XCTAssertEqual(h.api.feedRequests.map { $0.headers["x-tranthor-identity-token"] }, [jwt("short", expiresIn: 90), jwt("long")])
     }
 
-    func testGivesUpOnAProviderThatDoesNotAnswer() async throws {
+    private func sentTokens(_ h: Harness) -> [String?] { h.api.feedRequests.map { $0.headers["x-tranthor-identity-token"] } }
+
+    func testSendsATokenGivenToIdentifyWithNoProvider() async throws {
         let h = harness()
         try await h.startSDK()
-        try await h.sdk.identify(userId: "u1")
-        try await h.start(InAppConfiguration(identityTokenProvider: { _ in
-            try await Task.sleep(nanoseconds: 3_600_000_000_000)
-            return nil
-        }))
-        let pending = Task { await h.inApp.refresh() }
-        await h.advance(20)
-        let result = await pending.value
+        try await h.sdk.identify(userId: "u1", identityToken: jwt("given"))
+        try await h.start()
+        XCTAssertEqual(sentTokens(h), [jwt("given")])
+    }
+
+    func testSendsTheAppIdTheSDKWasConfiguredWith() async throws {
+        let h = harness()
+        h.appId = "com.example.core"
+        try await h.start()
+        XCTAssertEqual(h.api.feedRequests.first?.headers["x-tranthor-app-id"], "com.example.core")
+    }
+
+    func testARefusedTokenIsNotSentAgainAndANewOneIsTriedAtOnce() async throws {
+        let h = harness()
+        h.api.answer("feed", answer(401, code: "identity_token_invalid"), feed([]))
+        try await h.startSDK()
+        try await h.sdk.identify(userId: "u1", identityToken: jwt("bad"))
+        try await h.start()
+        await h.advance(300)
+        XCTAssertEqual(sentTokens(h), [jwt("bad")], "No provider, and the only token was refused")
+        let result = await h.inApp.refresh()
         XCTAssertEqual(result, .skipped(.identityTokenMissing))
-        XCTAssertEqual(h.api.count, 0)
+        try await h.sdk.identify(userId: "u1", identityToken: jwt("good"))
+        await h.settle()
+        XCTAssertEqual(sentTokens(h), [jwt("bad"), jwt("good")])
+    }
+
+    func testARefusalThatIsNotAboutTheTokenDoesNotRetireIt() async throws {
+        let h = harness()
+        h.api.answer("feed", answer(401, code: "invalid_write_key"), feed([]))
+        try await h.startSDK()
+        try await h.sdk.identify(userId: "u1", identityToken: jwt("given"))
+        try await h.start()
+        await h.advance(300)
+        XCTAssertEqual(sentTokens(h), [jwt("given"), jwt("given")])
+    }
+
+    func testANewTokenEndsTheWaitAfterARefusal() async throws {
+        let h = harness()
+        h.api.answer("feed", answer(403, code: "identity_mismatch"), feed([]))
+        try await h.startSDK()
+        try await h.sdk.identify(userId: "u1", identityToken: jwt("bad"))
+        try await h.start()
+        try await h.sdk.identify(userId: "u1", identityToken: jwt("good"))
+        await h.settle()
+        XCTAssertEqual(sentTokens(h), [jwt("bad"), jwt("good")])
     }
 
     func testANewCustomerTriesAtOnceAfterThePreviousOneWasRefused() async throws {

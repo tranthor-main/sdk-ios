@@ -3,13 +3,12 @@ import Foundation
 /// Whether the app dealt with a tap itself.
 public enum InAppActionResult: Sendable { case handled, notHandled }
 
-/// Settings for ``TranthorInApp``. Every option has a default.
+/// Settings for ``TranthorInApp``. Every option has a default. Identity tokens and the app ID come from the SDK's own
+/// `Configuration`: a signed-in customer's feed always needs a token, from `identityTokenProvider` or
+/// `identify(userId:identityToken:)`.
 public struct InAppConfiguration: Sendable {
     /// False fetches and shows nothing.
     public var enabled: Bool
-    /// Returns an identity token your backend signed for the user ID. A signed-in customer's feed always needs one:
-    /// without it nothing is requested for them. The SDK never stores or logs it.
-    public var identityTokenProvider: (@Sendable (String) async throws -> String?)?
     /// True shows messages by itself, one at a time. False is manual mode: your app draws and reports them.
     public var autoDisplay: Bool
     /// The pause after a message closes before the next one is shown. Default 30.
@@ -26,18 +25,13 @@ public struct InAppConfiguration: Sendable {
     public var allowedLinkPrefixes: [String]
     /// Hosts images may be loaded from; nil allows any `https` host.
     public var allowedImageHosts: [String]?
-    /// Sent as `x-tranthor-app-id`. Default: the bundle identifier.
-    public var appId: String?
 
     /// Creates a configuration.
-    public init(enabled: Bool = true, identityTokenProvider: (@Sendable (String) async throws -> String?)? = nil,
-                autoDisplay: Bool = true, minimumIntervalSeconds: Double = 30, pollIntervalSeconds: Double = 60,
+    public init(enabled: Bool = true, autoDisplay: Bool = true, minimumIntervalSeconds: Double = 30, pollIntervalSeconds: Double = 60,
                 shouldShow: (@MainActor @Sendable (InAppItem) -> Bool)? = nil,
                 onAction: (@MainActor @Sendable (InAppAction, InAppItem) -> InAppActionResult)? = nil,
-                allowedLinkPrefixes: [String] = [], allowedImageHosts: [String]? = nil,
-                appId: String? = Bundle.main.bundleIdentifier) {
+                allowedLinkPrefixes: [String] = [], allowedImageHosts: [String]? = nil) {
         self.enabled = enabled
-        self.identityTokenProvider = identityTokenProvider
         self.autoDisplay = autoDisplay
         self.minimumIntervalSeconds = minimumIntervalSeconds
         self.pollIntervalSeconds = pollIntervalSeconds
@@ -45,7 +39,6 @@ public struct InAppConfiguration: Sendable {
         self.onAction = onAction
         self.allowedLinkPrefixes = allowedLinkPrefixes
         self.allowedImageHosts = allowedImageHosts
-        self.appId = appId
     }
 }
 
