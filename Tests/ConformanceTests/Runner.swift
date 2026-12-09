@@ -109,11 +109,15 @@ final class ScenarioRunner {
     var anonymousIdRefs: [String: String] = [:]
     var offset = 0.0
     var identity: IdentityScript?
+    var inApp: InAppAdapter?
+    /// What the SDK reports as its `platform` (suite 1.7.0).
+    let platform: String
     let control = URLSession(configuration: .ephemeral)
-    init(host: String, scenario: J, linking: Bool = false) {
+    init(host: String, scenario: J, linking: Bool = false, platform: String = "") {
         self.host = host
         self.scenario = scenario
         self.linking = linking
+        self.platform = platform
         directory = FileManager.default.temporaryDirectory.appendingPathComponent("tranthor-conformance-" + UUID().uuidString)
     }
     /// One ref names one stored anonymousId; distinct refs must hold distinct values.
@@ -182,7 +186,11 @@ final class ScenarioRunner {
             if (scenario["capabilities"]?.array ?? []).contains(where: { $0.string == "identity-token" }) {
                 identity = IdentityScript(host: host, outcomes: scenario["config"]?["identity"]?["provider"]?.array ?? [])
             }
+            if let script = scenario["server"]?["inApp"] { _ = try await http("/control/in-app/script", script) }
             sdk = try await makeSDK()
+            if (scenario["capabilities"]?.array ?? []).contains(where: { $0.string == "in-app" }), let sdk {
+                inApp = await InAppAdapter(sdk: sdk, settings: scenario["config"]?["inApp"])
+            }
             for step in scenario["steps"]?.array ?? [] { try await execute(step) }
         } catch {
             // Capture raw request timing/stamps before invalidating the control session.
@@ -197,6 +205,7 @@ final class ScenarioRunner {
         await dispose()
     }
     func dispose() async {
+        await inApp?.close(); inApp = nil
         await sdk?.shutdown(); sdk = nil
         await identity?.close(); identity = nil
         control.invalidateAndCancel()
@@ -261,6 +270,17 @@ final class ScenarioRunner {
             throw CheckFailure("UIKit lifecycle unavailable")
             #endif
         case "assert": try await assertExpectation(step)
+        case "inAppRefresh", "inAppFlush", "inAppReport", "inAppTap", "assertInApp":
+            guard let inApp else { throw CheckFailure("\(op) needs the in-app capability") }
+            switch op {
+            case "inAppRefresh": await inApp.refresh()
+            case "inAppFlush": await inApp.flush()
+            case "inAppReport":
+                try await inApp.report(step["itemId"]?.string ?? "", type: step["type"]?.string ?? "",
+                                       buttonId: step["buttonId"]?.string, reason: step["reason"]?.string)
+            case "inAppTap": await inApp.tap(step["itemId"]?.string ?? "", buttonId: step["buttonId"]?.string)
+            default: try await assertInApp(step, inApp)
+            }
         case "anonymousId":
             let stored = await sdk.anonymousId
             try bindAnonymousId(step["ref"]?.string ?? "", stored, "step")
@@ -269,6 +289,20 @@ final class ScenarioRunner {
         if let label = step["label"]?.string { operations[label] = Operation(kind: op, before: before, after: now()) }
     }
     func requests() async throws -> [J] { try await http("/control/requests")["requests"]?.array ?? [] }
+    func inAppRequests() async throws -> [J] { try await http("/control/in-app/requests")["requests"]?.array ?? [] }
+    func assertInApp(_ step: J, _ inApp: InAppAdapter) async throws {
+        let expect = step["expect"] ?? [:]
+        let wantedRequests = expect["requests"]?.array?.count ?? 0
+        let wantedDisplayed = expect["displayed"]?.array?.count ?? 0
+        let deadline = now() + (step["timeoutMs"]?.number ?? 3000)
+        while now() < deadline {
+            if try await inAppRequests().count >= wantedRequests && inApp.displayed.count >= wantedDisplayed { break }
+            try await wait(10)
+        }
+        try await wait(step["observeMs"]?.number ?? 100)
+        try await verifyInApp(expect, requests: try await inAppRequests(), adapter: inApp, writeKey: scenario["config"]?["writeKey"]?.string ?? "",
+                              platform: platform, tokens: await identity?.tokens ?? [:], providerCalls: await identity?.providerCalls ?? [])
+    }
     func assertExpectation(_ step: J) async throws {
         let expect = step["expect"] ?? [:]
         let expectedRequests = expect["requests"]?.array ?? []

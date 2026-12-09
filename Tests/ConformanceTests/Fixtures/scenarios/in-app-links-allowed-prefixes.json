@@ -1,0 +1,266 @@
+{
+  "id": "in-app-links-allowed-prefixes",
+  "description": "Only links under an allowed prefix open. A host prefix does not allow a lookalike host, and http, javascript and data never open. Every tap is still reported.",
+  "capabilities": [
+    "in-app"
+  ],
+  "config": {
+    "writeKey": "Basic Zml4dHVyZS1rZXk6bm90LWEtc2VjcmV0",
+    "inApp": {
+      "allowedLinkPrefixes": [
+        "https://shop.example.com",
+        "http://shop.example.com",
+        "javascript:",
+        "data:"
+      ]
+    }
+  },
+  "server": {
+    "responses": [],
+    "inApp": {
+      "feed": [
+        {
+          "status": 200,
+          "body": {
+            "etag": "e1",
+            "unchanged": false,
+            "pollAfterSeconds": 60,
+            "items": [
+              {
+                "v": 1,
+                "id": "ok",
+                "kind": "card",
+                "format": null,
+                "priority": 0,
+                "pinned": false,
+                "read": false,
+                "state": "pending",
+                "createdAt": "2026-01-01T09:00:00Z",
+                "expiresAt": "2099-01-01T00:00:00Z",
+                "content": {
+                  "title": "Offer",
+                  "body": "Ten percent off.",
+                  "buttons": [],
+                  "tapAction": {
+                    "type": "url",
+                    "url": "https://shop.example.com/sale"
+                  }
+                },
+                "theme": {}
+              },
+              {
+                "v": 1,
+                "id": "lookalike",
+                "kind": "card",
+                "format": null,
+                "priority": 0,
+                "pinned": false,
+                "read": false,
+                "state": "pending",
+                "createdAt": "2026-01-01T09:00:00Z",
+                "expiresAt": "2099-01-01T00:00:00Z",
+                "content": {
+                  "title": "Offer",
+                  "body": "Ten percent off.",
+                  "buttons": [],
+                  "tapAction": {
+                    "type": "url",
+                    "url": "https://shop.example.com.evil.test/sale"
+                  }
+                },
+                "theme": {}
+              },
+              {
+                "v": 1,
+                "id": "unlisted",
+                "kind": "card",
+                "format": null,
+                "priority": 0,
+                "pinned": false,
+                "read": false,
+                "state": "pending",
+                "createdAt": "2026-01-01T09:00:00Z",
+                "expiresAt": "2099-01-01T00:00:00Z",
+                "content": {
+                  "title": "Offer",
+                  "body": "Ten percent off.",
+                  "buttons": [],
+                  "tapAction": {
+                    "type": "url",
+                    "url": "shop://sale"
+                  }
+                },
+                "theme": {}
+              },
+              {
+                "v": 1,
+                "id": "plain",
+                "kind": "card",
+                "format": null,
+                "priority": 0,
+                "pinned": false,
+                "read": false,
+                "state": "pending",
+                "createdAt": "2026-01-01T09:00:00Z",
+                "expiresAt": "2099-01-01T00:00:00Z",
+                "content": {
+                  "title": "Offer",
+                  "body": "Ten percent off.",
+                  "buttons": [],
+                  "tapAction": {
+                    "type": "url",
+                    "url": "http://shop.example.com/sale"
+                  }
+                },
+                "theme": {}
+              },
+              {
+                "v": 1,
+                "id": "script",
+                "kind": "card",
+                "format": null,
+                "priority": 0,
+                "pinned": false,
+                "read": false,
+                "state": "pending",
+                "createdAt": "2026-01-01T09:00:00Z",
+                "expiresAt": "2099-01-01T00:00:00Z",
+                "content": {
+                  "title": "Offer",
+                  "body": "Ten percent off.",
+                  "buttons": [],
+                  "tapAction": {
+                    "type": "url",
+                    "url": "javascript://shop.example.com/%0Aalert(1)"
+                  }
+                },
+                "theme": {}
+              },
+              {
+                "v": 1,
+                "id": "data",
+                "kind": "card",
+                "format": null,
+                "priority": 0,
+                "pinned": false,
+                "read": false,
+                "state": "pending",
+                "createdAt": "2026-01-01T09:00:00Z",
+                "expiresAt": "2099-01-01T00:00:00Z",
+                "content": {
+                  "title": "Offer",
+                  "body": "Ten percent off.",
+                  "buttons": [],
+                  "tapAction": {
+                    "type": "url",
+                    "url": "data:text/html,hi"
+                  }
+                },
+                "theme": {}
+              }
+            ]
+          }
+        }
+      ],
+      "events": []
+    }
+  },
+  "steps": [
+    {
+      "op": "inAppRefresh"
+    },
+    {
+      "op": "inAppTap",
+      "itemId": "ok"
+    },
+    {
+      "op": "inAppTap",
+      "itemId": "lookalike"
+    },
+    {
+      "op": "inAppTap",
+      "itemId": "unlisted"
+    },
+    {
+      "op": "inAppTap",
+      "itemId": "plain"
+    },
+    {
+      "op": "inAppTap",
+      "itemId": "script"
+    },
+    {
+      "op": "inAppTap",
+      "itemId": "data"
+    },
+    {
+      "op": "inAppFlush"
+    },
+    {
+      "op": "assertInApp",
+      "expect": {
+        "requests": [
+          {
+            "route": "feed"
+          },
+          {
+            "route": "events",
+            "events": [
+              {
+                "itemId": "ok",
+                "type": "clicked"
+              },
+              {
+                "itemId": "ok",
+                "type": "read"
+              },
+              {
+                "itemId": "lookalike",
+                "type": "clicked"
+              },
+              {
+                "itemId": "lookalike",
+                "type": "read"
+              },
+              {
+                "itemId": "unlisted",
+                "type": "clicked"
+              },
+              {
+                "itemId": "unlisted",
+                "type": "read"
+              },
+              {
+                "itemId": "plain",
+                "type": "clicked"
+              },
+              {
+                "itemId": "plain",
+                "type": "read"
+              },
+              {
+                "itemId": "script",
+                "type": "clicked"
+              },
+              {
+                "itemId": "script",
+                "type": "read"
+              },
+              {
+                "itemId": "data",
+                "type": "clicked"
+              },
+              {
+                "itemId": "data",
+                "type": "read"
+              }
+            ]
+          }
+        ],
+        "opened": [
+          "https://shop.example.com/sale"
+        ]
+      }
+    }
+  ]
+}

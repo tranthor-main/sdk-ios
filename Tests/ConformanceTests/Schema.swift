@@ -130,6 +130,10 @@ func validateReferences(_ scenario: J) throws {
     }
     if scenario["server"]?["identity"] != nil { try needs("identity-token", "server.identity") }
     if scenario["config"]?["appId"] != nil { try needs("app-id", "config.appId") }
+    if scenario["server"]?["inApp"] != nil || scenario["config"]?["inApp"] != nil || declared.contains("in-app") {
+        try needs("in-app", "an in-app scenario")
+        try require(scenario["server"]?["inApp"] != nil, "an in-app scenario must script server.inApp")
+    }
     for step in scenario["steps"]?.array ?? [] where step["op"]?.string == "emit" {
         guard let spec = step["identityToken"] else { continue }
         try needs("identity-token", "emit identityToken")
@@ -139,12 +143,27 @@ func validateReferences(_ scenario: J) throws {
     }
     for step in scenario["steps"]?.array ?? [] {
         let op = step["op"]?.string ?? ""
+        if op == "assertInApp" || op.hasPrefix("inApp") { try needs("in-app", op) }
+        if op == "assertInApp" {
+            let expect = step["expect"]
+            if expect?["providerCalls"] != nil { try needs("identity-token", "expect.providerCalls") }
+            for request in expect?["requests"]?.array ?? [] {
+                if let ref = request["identityToken"]?.string {
+                    try needs("identity-token", "identityToken")
+                    try require(refs.contains(ref), "Unknown token ref \(ref)")
+                }
+                for key in request["headers"]?.object?.keys ?? Dictionary<String, J>().keys {
+                    try require(key == key.lowercased(), "Header must be lower-case")
+                }
+            }
+        }
         if op == "anonymousId" { try require(linking, "anonymousId step must require identity-link") }
         if let label = step["call"]?.string ?? step["label"]?.string {
             try require(labels[label] == nil, "Duplicate label \(label)")
             labels[label] = op
             if op == "emit" { calls[label] = step["data"] ?? [:] }
         }
+        if op == "assertInApp" { continue }
         guard let expect = step["expect"] else { continue }
         let requests = expect["requests"]?.array ?? []
         if expect["providerCalls"] != nil { try needs("identity-token", "expect.providerCalls") }

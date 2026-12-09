@@ -168,3 +168,26 @@ test("scripted Location headers use printable ASCII and redirect responses stay 
   assert.equal(response.status, 302);
   assert.equal(response.headers.get("location"), "/redirect-target");
 });
+
+const inAppRecorded = async (host) => (await (await fetch(`${host}/control/in-app/requests`)).json()).requests;
+
+test("serves the in-app routes from their own script and records them apart from ingestion", async (t) => {
+  const { host, post, recorded } = await setup(t);
+  const script = { feed: [{ status: 200, body: { etag: "e1", unchanged: false, items: [{ id: "a", expiresInMs: 60000 }] } }], events: [{ status: 503, retryAfter: "1" }] };
+  assert.equal((await post("/control/in-app/script", script)).status, 200);
+  const before = Date.now();
+  const first = await (await post("/api/public/apps/in-app/feed", { anonymousId: "v" })).json();
+  // A relative expiry is resolved when the feed is served.
+  assert(Date.parse(first.items[0].expiresAt) >= before + 60000 && !("expiresInMs" in first.items[0]));
+  // Past the script, the feed answers unchanged, so an extra fetch never empties a client's list.
+  assert.deepEqual(await (await post("/api/public/apps/in-app/feed", {})).json(), { unchanged: true, items: [], pollAfterSeconds: 60 });
+  const refused = await post("/api/public/apps/in-app/events", { events: [{}] });
+  assert.equal(refused.status, 503);
+  assert.equal(refused.headers.get("retry-after"), "1");
+  assert.deepEqual(await (await post("/api/public/apps/in-app/events", { events: [{}, {}], pushPermission: "granted" })).json(), { accepted: 2, ignored: 0 });
+  assert.deepEqual((await inAppRecorded(host)).map((request) => [request.index, request.route]), [[0, "feed"], [1, "feed"], [2, "events"], [3, "events"]]);
+  assert.deepEqual(await recorded(), []);
+  await post("/control/reset", {});
+  assert.deepEqual(await inAppRecorded(host), []);
+  assert.equal((await post("/control/in-app/script", { feed: [{}], events: [] })).status, 400);
+});

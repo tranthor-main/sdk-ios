@@ -1,0 +1,126 @@
+{
+  "id": "in-app-known-customer-needs-token",
+  "description": "A signed-in customer's feed and reports always need an identity token: without one nothing is requested, and the reports wait for it.",
+  "capabilities": [
+    "in-app",
+    "identity-token"
+  ],
+  "config": {
+    "writeKey": "Basic Zml4dHVyZS1rZXk6bm90LWEtc2VjcmV0"
+  },
+  "server": {
+    "responses": [],
+    "inApp": {
+      "feed": [
+        {
+          "status": 200,
+          "body": {
+            "etag": "e1",
+            "unchanged": false,
+            "pollAfterSeconds": 60,
+            "items": [
+              {
+                "v": 1,
+                "id": "c1",
+                "kind": "card",
+                "format": null,
+                "priority": 0,
+                "pinned": false,
+                "read": false,
+                "state": "pending",
+                "createdAt": "2026-01-01T09:00:00Z",
+                "expiresAt": "2099-01-01T00:00:00Z",
+                "content": {
+                  "title": "Offer",
+                  "body": "Ten percent off.",
+                  "buttons": [],
+                  "tapAction": {
+                    "type": "url",
+                    "url": "shop://offers"
+                  }
+                },
+                "theme": {}
+              }
+            ]
+          }
+        }
+      ],
+      "events": []
+    }
+  },
+  "steps": [
+    {
+      "op": "emit",
+      "call": "without",
+      "method": "identify",
+      "data": {
+        "userId": "known-user"
+      }
+    },
+    {
+      "op": "inAppRefresh"
+    },
+    {
+      "op": "inAppReport",
+      "itemId": "c1",
+      "type": "read"
+    },
+    {
+      "op": "inAppFlush"
+    },
+    {
+      "op": "assertInApp",
+      "expect": {
+        "requests": []
+      },
+      "observeMs": 1300
+    },
+    {
+      "op": "emit",
+      "call": "with",
+      "method": "identify",
+      "data": {
+        "userId": "known-user"
+      },
+      "identityToken": {
+        "ref": "t1",
+        "sub": "known-user",
+        "ttlSeconds": 3600
+      }
+    },
+    {
+      "op": "inAppRefresh"
+    },
+    {
+      "op": "inAppFlush"
+    },
+    {
+      "op": "assertInApp",
+      "expect": {
+        "requests": [
+          {
+            "route": "events",
+            "events": [
+              {
+                "itemId": "c1",
+                "type": "read"
+              }
+            ],
+            "body": {
+              "userId": "known-user"
+            },
+            "identityToken": "t1"
+          },
+          {
+            "route": "feed",
+            "body": {
+              "userId": "known-user"
+            },
+            "identityToken": "t1"
+          }
+        ],
+        "unordered": true
+      }
+    }
+  ]
+}

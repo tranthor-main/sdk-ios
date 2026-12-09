@@ -1,0 +1,90 @@
+{
+  "id": "in-app-app-id-header",
+  "description": "The in-app routes carry the configured app id, as ingestion does.",
+  "capabilities": [
+    "in-app",
+    "app-id"
+  ],
+  "config": {
+    "writeKey": "Basic Zml4dHVyZS1rZXk6bm90LWEtc2VjcmV0",
+    "appId": "com.example.conformance"
+  },
+  "server": {
+    "responses": [],
+    "inApp": {
+      "feed": [
+        {
+          "status": 200,
+          "body": {
+            "etag": "e1",
+            "unchanged": false,
+            "pollAfterSeconds": 60,
+            "items": [
+              {
+                "v": 1,
+                "id": "c1",
+                "kind": "card",
+                "format": null,
+                "priority": 0,
+                "pinned": false,
+                "read": false,
+                "state": "pending",
+                "createdAt": "2026-01-01T09:00:00Z",
+                "expiresAt": "2099-01-01T00:00:00Z",
+                "content": {
+                  "title": "Offer",
+                  "body": "Ten percent off.",
+                  "buttons": [],
+                  "tapAction": {
+                    "type": "url",
+                    "url": "shop://offers"
+                  }
+                },
+                "theme": {}
+              }
+            ]
+          }
+        }
+      ],
+      "events": []
+    }
+  },
+  "steps": [
+    {
+      "op": "inAppRefresh"
+    },
+    {
+      "op": "inAppReport",
+      "itemId": "c1",
+      "type": "shown"
+    },
+    {
+      "op": "inAppFlush"
+    },
+    {
+      "op": "assertInApp",
+      "expect": {
+        "requests": [
+          {
+            "route": "feed",
+            "headers": {
+              "x-tranthor-app-id": "com.example.conformance"
+            }
+          },
+          {
+            "route": "events",
+            "events": [
+              {
+                "itemId": "c1",
+                "type": "shown"
+              }
+            ],
+            "headers": {
+              "x-tranthor-app-id": "com.example.conformance"
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

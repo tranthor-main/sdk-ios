@@ -1,0 +1,220 @@
+{
+  "id": "in-app-expiry",
+  "description": "An item past its expiresAt is never listed, and one that expires later leaves the list without another fetch.",
+  "capabilities": [
+    "in-app"
+  ],
+  "config": {
+    "writeKey": "Basic Zml4dHVyZS1rZXk6bm90LWEtc2VjcmV0"
+  },
+  "server": {
+    "responses": [],
+    "inApp": {
+      "feed": [
+        {
+          "status": 200,
+          "body": {
+            "etag": "e1",
+            "unchanged": false,
+            "pollAfterSeconds": 60,
+            "items": [
+              {
+                "v": 1,
+                "id": "m-gone",
+                "kind": "message",
+                "format": "modal",
+                "priority": 0,
+                "pinned": false,
+                "read": false,
+                "state": "pending",
+                "createdAt": "2026-01-01T09:00:00Z",
+                "expiresAt": "2020-01-01T00:00:00Z",
+                "content": {
+                  "title": "Welcome",
+                  "body": "Your first order ships free.",
+                  "buttons": [
+                    {
+                      "id": "primary",
+                      "label": "Shop now",
+                      "action": {
+                        "type": "url",
+                        "url": "shop://sale"
+                      }
+                    },
+                    {
+                      "id": "secondary",
+                      "label": "Not now",
+                      "action": {
+                        "type": "dismiss"
+                      }
+                    }
+                  ],
+                  "tapAction": null
+                },
+                "theme": {}
+              },
+              {
+                "v": 1,
+                "id": "m-soon",
+                "kind": "message",
+                "format": "modal",
+                "priority": 0,
+                "pinned": false,
+                "read": false,
+                "state": "pending",
+                "createdAt": "2026-01-01T09:00:00Z",
+                "expiresAt": "2099-01-01T00:00:00Z",
+                "content": {
+                  "title": "Welcome",
+                  "body": "Your first order ships free.",
+                  "buttons": [
+                    {
+                      "id": "primary",
+                      "label": "Shop now",
+                      "action": {
+                        "type": "url",
+                        "url": "shop://sale"
+                      }
+                    },
+                    {
+                      "id": "secondary",
+                      "label": "Not now",
+                      "action": {
+                        "type": "dismiss"
+                      }
+                    }
+                  ],
+                  "tapAction": null
+                },
+                "theme": {},
+                "expiresInMs": 1500
+              },
+              {
+                "v": 1,
+                "id": "m1",
+                "kind": "message",
+                "format": "modal",
+                "priority": 0,
+                "pinned": false,
+                "read": false,
+                "state": "pending",
+                "createdAt": "2026-01-01T09:00:00Z",
+                "expiresAt": "2099-01-01T00:00:00Z",
+                "content": {
+                  "title": "Welcome",
+                  "body": "Your first order ships free.",
+                  "buttons": [
+                    {
+                      "id": "primary",
+                      "label": "Shop now",
+                      "action": {
+                        "type": "url",
+                        "url": "shop://sale"
+                      }
+                    },
+                    {
+                      "id": "secondary",
+                      "label": "Not now",
+                      "action": {
+                        "type": "dismiss"
+                      }
+                    }
+                  ],
+                  "tapAction": null
+                },
+                "theme": {}
+              },
+              {
+                "v": 1,
+                "id": "c-gone",
+                "kind": "card",
+                "format": null,
+                "priority": 0,
+                "pinned": false,
+                "read": false,
+                "state": "pending",
+                "createdAt": "2026-01-01T09:00:00Z",
+                "expiresAt": "2020-01-01T00:00:00Z",
+                "content": {
+                  "title": "Offer",
+                  "body": "Ten percent off.",
+                  "buttons": [],
+                  "tapAction": {
+                    "type": "url",
+                    "url": "shop://offers"
+                  }
+                },
+                "theme": {}
+              },
+              {
+                "v": 1,
+                "id": "c-soon",
+                "kind": "card",
+                "format": null,
+                "priority": 0,
+                "pinned": false,
+                "read": false,
+                "state": "pending",
+                "createdAt": "2026-01-01T09:00:00Z",
+                "expiresAt": "2099-01-01T00:00:00Z",
+                "content": {
+                  "title": "Offer",
+                  "body": "Ten percent off.",
+                  "buttons": [],
+                  "tapAction": {
+                    "type": "url",
+                    "url": "shop://offers"
+                  }
+                },
+                "theme": {},
+                "expiresInMs": 1500
+              }
+            ]
+          }
+        }
+      ],
+      "events": []
+    }
+  },
+  "steps": [
+    {
+      "op": "inAppRefresh"
+    },
+    {
+      "op": "assertInApp",
+      "expect": {
+        "requests": [
+          {
+            "route": "feed"
+          }
+        ],
+        "messages": [
+          "m-soon",
+          "m1"
+        ],
+        "cards": [
+          "c-soon"
+        ]
+      }
+    },
+    {
+      "op": "wait",
+      "ms": 1800
+    },
+    {
+      "op": "assertInApp",
+      "expect": {
+        "requests": [
+          {
+            "route": "feed"
+          }
+        ],
+        "messages": [
+          "m1"
+        ],
+        "cards": [],
+        "unreadCount": 0
+      }
+    }
+  ]
+}

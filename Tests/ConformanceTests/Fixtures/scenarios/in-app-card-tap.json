@@ -1,0 +1,125 @@
+{
+  "id": "in-app-card-tap",
+  "description": "A tap on a card with a link is a click with no button id, and the card is also read; it stays in the list. A tap on a card with no action is only read.",
+  "capabilities": [
+    "in-app"
+  ],
+  "config": {
+    "writeKey": "Basic Zml4dHVyZS1rZXk6bm90LWEtc2VjcmV0",
+    "inApp": {
+      "allowedLinkPrefixes": [
+        "shop://"
+      ]
+    }
+  },
+  "server": {
+    "responses": [],
+    "inApp": {
+      "feed": [
+        {
+          "status": 200,
+          "body": {
+            "etag": "e1",
+            "unchanged": false,
+            "pollAfterSeconds": 60,
+            "items": [
+              {
+                "v": 1,
+                "id": "c1",
+                "kind": "card",
+                "format": null,
+                "priority": 0,
+                "pinned": false,
+                "read": false,
+                "state": "pending",
+                "createdAt": "2026-01-02T09:00:00Z",
+                "expiresAt": "2099-01-01T00:00:00Z",
+                "content": {
+                  "title": "Offer",
+                  "body": "Ten percent off.",
+                  "buttons": [],
+                  "tapAction": {
+                    "type": "url",
+                    "url": "shop://offers"
+                  }
+                },
+                "theme": {}
+              },
+              {
+                "v": 1,
+                "id": "c2",
+                "kind": "card",
+                "format": null,
+                "priority": 0,
+                "pinned": false,
+                "read": false,
+                "state": "pending",
+                "createdAt": "2026-01-01T09:00:00Z",
+                "expiresAt": "2099-01-01T00:00:00Z",
+                "content": {
+                  "title": "Offer",
+                  "body": "Ten percent off.",
+                  "buttons": [],
+                  "tapAction": null
+                },
+                "theme": {}
+              }
+            ]
+          }
+        }
+      ],
+      "events": []
+    }
+  },
+  "steps": [
+    {
+      "op": "inAppRefresh"
+    },
+    {
+      "op": "inAppTap",
+      "itemId": "c1"
+    },
+    {
+      "op": "inAppTap",
+      "itemId": "c2"
+    },
+    {
+      "op": "inAppFlush"
+    },
+    {
+      "op": "assertInApp",
+      "expect": {
+        "requests": [
+          {
+            "route": "feed"
+          },
+          {
+            "route": "events",
+            "events": [
+              {
+                "itemId": "c1",
+                "type": "clicked"
+              },
+              {
+                "itemId": "c1",
+                "type": "read"
+              },
+              {
+                "itemId": "c2",
+                "type": "read"
+              }
+            ]
+          }
+        ],
+        "cards": [
+          "c1",
+          "c2"
+        ],
+        "unreadCount": 0,
+        "opened": [
+          "shop://offers"
+        ]
+      }
+    }
+  ]
+}

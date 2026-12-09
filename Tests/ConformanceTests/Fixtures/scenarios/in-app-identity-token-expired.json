@@ -1,0 +1,106 @@
+{
+  "id": "in-app-identity-token-expired",
+  "description": "A 401 identity_token_expired asks the provider for one new token and sends the request again.",
+  "capabilities": [
+    "in-app",
+    "identity-token"
+  ],
+  "config": {
+    "writeKey": "Basic Zml4dHVyZS1rZXk6bm90LWEtc2VjcmV0",
+    "identity": {
+      "provider": [
+        {
+          "result": "token",
+          "ref": "t2",
+          "sub": "known-user",
+          "ttlSeconds": 3600
+        }
+      ]
+    }
+  },
+  "server": {
+    "responses": [],
+    "inApp": {
+      "feed": [
+        {
+          "status": 401,
+          "body": {
+            "code": "identity_token_expired"
+          }
+        },
+        {
+          "status": 200,
+          "body": {
+            "etag": "e1",
+            "unchanged": false,
+            "pollAfterSeconds": 60,
+            "items": [
+              {
+                "v": 1,
+                "id": "c1",
+                "kind": "card",
+                "format": null,
+                "priority": 0,
+                "pinned": false,
+                "read": false,
+                "state": "pending",
+                "createdAt": "2026-01-01T09:00:00Z",
+                "expiresAt": "2099-01-01T00:00:00Z",
+                "content": {
+                  "title": "Offer",
+                  "body": "Ten percent off.",
+                  "buttons": [],
+                  "tapAction": {
+                    "type": "url",
+                    "url": "shop://offers"
+                  }
+                },
+                "theme": {}
+              }
+            ]
+          }
+        }
+      ],
+      "events": []
+    }
+  },
+  "steps": [
+    {
+      "op": "emit",
+      "call": "in",
+      "method": "identify",
+      "data": {
+        "userId": "known-user"
+      },
+      "identityToken": {
+        "ref": "t1",
+        "sub": "known-user",
+        "ttlSeconds": 3600
+      }
+    },
+    {
+      "op": "inAppRefresh"
+    },
+    {
+      "op": "assertInApp",
+      "expect": {
+        "requests": [
+          {
+            "route": "feed",
+            "identityToken": "t1"
+          },
+          {
+            "route": "feed",
+            "identityToken": "t2"
+          }
+        ],
+        "cards": [
+          "c1"
+        ],
+        "providerCalls": [
+          "known-user"
+        ]
+      }
+    }
+  ]
+}

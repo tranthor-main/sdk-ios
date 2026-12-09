@@ -28,12 +28,15 @@ struct Declaration {
     let suiteVersion: String
     let lifecycleSource: String?
     let knownFailures: [KnownFailure]
+    /// What the SDK reports as its `platform` (suite 1.7.0); required with `in-app`.
+    var platform: String? = nil
     func validate(scenarios: [J], version: String) throws {
-        let allowed: Set<String> = ["core", "transport", "persistence", "lifecycle", "consent", "identity-link", "durable-queue", "identity-token", "app-id"]
+        let allowed: Set<String> = ["core", "transport", "persistence", "lifecycle", "consent", "identity-link", "durable-queue", "identity-token", "app-id", "in-app"]
         try require(!name.isEmpty && suiteVersion == version && !version.isEmpty, "Invalid declaration name/version")
         try require(Set(capabilities).isSubset(of: allowed) && Set(capabilities).count == capabilities.count, "Invalid capabilities")
         if let lifecycleSource { try require(["os-hook", "public-method"].contains(lifecycleSource), "Invalid lifecycle source") }
         if capabilities.contains("lifecycle") { try require(lifecycleSource != nil, "Missing lifecycle source") }
+        if capabilities.contains("in-app") { try require(["ios", "android", "web"].contains(platform ?? ""), "in-app needs a platform") }
         var ids = Set<String>()
         for failure in knownFailures {
             try require(ids.insert(failure.id).inserted && !failure.reason.isEmpty && !failure.tracking.isEmpty, "Invalid known failure")

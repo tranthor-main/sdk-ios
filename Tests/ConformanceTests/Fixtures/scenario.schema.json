@@ -25,7 +25,8 @@
           "identity-link",
           "durable-queue",
           "identity-token",
-          "app-id"
+          "app-id",
+          "in-app"
         ]
       },
       "minItems": 1,
@@ -57,6 +58,28 @@
             "mode"
           ],
           "additionalProperties": false
+        },
+        "inApp": {
+          "type": "object",
+          "properties": {
+            "feed": {
+              "type": "array",
+              "items": {
+                "$ref": "#/definitions/response"
+              }
+            },
+            "events": {
+              "type": "array",
+              "items": {
+                "$ref": "#/definitions/response"
+              }
+            }
+          },
+          "required": [
+            "feed",
+            "events"
+          ],
+          "additionalProperties": false
         }
       },
       "required": [
@@ -77,7 +100,10 @@
         ],
         "properties": {
           "op": {
-            "const": "assert"
+            "enum": [
+              "assert",
+              "assertInApp"
+            ]
           }
         }
       }
@@ -95,7 +121,8 @@
           "identity-link",
           "durable-queue",
           "identity-token",
-          "app-id"
+          "app-id",
+          "in-app"
         ]
       },
       "minItems": 1,
@@ -574,6 +601,108 @@
             "ref"
           ],
           "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "op": {
+              "enum": [
+                "inAppRefresh",
+                "inAppFlush"
+              ]
+            }
+          },
+          "required": [
+            "op"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "op": {
+              "const": "inAppReport"
+            },
+            "itemId": {
+              "type": "string",
+              "minLength": 1
+            },
+            "type": {
+              "enum": [
+                "shown",
+                "clicked",
+                "dismissed",
+                "read"
+              ]
+            },
+            "reason": {
+              "enum": [
+                "close_button",
+                "swipe",
+                "back",
+                "scrim",
+                "auto",
+                "app"
+              ]
+            },
+            "buttonId": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "required": [
+            "op",
+            "itemId",
+            "type"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "op": {
+              "const": "inAppTap"
+            },
+            "itemId": {
+              "type": "string",
+              "minLength": 1
+            },
+            "buttonId": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "required": [
+            "op",
+            "itemId"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "op": {
+              "const": "assertInApp"
+            },
+            "expect": {
+              "$ref": "#/definitions/inAppExpect"
+            },
+            "timeoutMs": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 10000
+            },
+            "observeMs": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 30000
+            }
+          },
+          "required": [
+            "op",
+            "expect"
+          ],
+          "additionalProperties": false
         }
       ]
     },
@@ -626,6 +755,43 @@
               "minimum": 1
             }
           },
+          "additionalProperties": false
+        },
+        "inApp": {
+          "type": "object",
+          "properties": {
+            "allowedLinkPrefixes": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "onAction": {
+              "enum": [
+                "handled",
+                "notHandled"
+              ]
+            },
+            "foreground": {
+              "type": "boolean"
+            },
+            "display": {
+              "type": "object",
+              "properties": {
+                "minimumIntervalSeconds": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 30
+                }
+              },
+              "required": [
+                "minimumIntervalSeconds"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [],
           "additionalProperties": false
         }
       },
@@ -765,6 +931,139 @@
       },
       "required": [
         "kind"
+      ],
+      "additionalProperties": false
+    },
+    "inAppEvent": {
+      "type": "object",
+      "properties": {
+        "itemId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "type": {
+          "enum": [
+            "shown",
+            "clicked",
+            "dismissed",
+            "read"
+          ]
+        },
+        "buttonId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "reason": {
+          "enum": [
+            "close_button",
+            "swipe",
+            "back",
+            "scrim",
+            "auto",
+            "app"
+          ]
+        }
+      },
+      "required": [
+        "itemId",
+        "type"
+      ],
+      "additionalProperties": false
+    },
+    "inAppRequest": {
+      "type": "object",
+      "properties": {
+        "route": {
+          "enum": [
+            "feed",
+            "events"
+          ]
+        },
+        "body": {
+          "type": "object"
+        },
+        "headers": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string",
+            "pattern": "^[\\x20-\\x7e]*$(?![\\s\\S])"
+          }
+        },
+        "identityToken": {
+          "type": "string",
+          "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+        },
+        "events": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/inAppEvent"
+          },
+          "minItems": 1
+        }
+      },
+      "required": [
+        "route"
+      ],
+      "additionalProperties": false
+    },
+    "inAppExpect": {
+      "type": "object",
+      "properties": {
+        "requests": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/inAppRequest"
+          }
+        },
+        "unordered": {
+          "type": "boolean"
+        },
+        "messages": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "cards": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "unreadCount": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "opened": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "displayed": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "displayGapMinMs": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "providerCalls": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      },
+      "required": [
+        "requests"
       ],
       "additionalProperties": false
     }

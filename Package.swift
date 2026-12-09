@@ -21,7 +21,7 @@ let package = Package(
         .testTarget(name: "TranthorPushServiceTests", dependencies: ["TranthorPushService"]),
         .testTarget(name: "TranthorPushTests", dependencies: ["TranthorPush", "TranthorSDK"]),
         .testTarget(name: "TranthorSDKTests", dependencies: ["TranthorSDK"]),
-        .testTarget(name: "ConformanceTests", dependencies: ["TranthorSDK"],
+        .testTarget(name: "ConformanceTests", dependencies: ["TranthorSDK", "TranthorInApp"],
                     resources: [.copy("Fixtures")]),
         // Private example model support; not a library product or part of the public SDK API.
         .target(name: "ExampleModelSupport", dependencies: ["TranthorSDK", "TranthorPush", "TranthorPushService", "TranthorInApp"],

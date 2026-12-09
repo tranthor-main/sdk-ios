@@ -8,7 +8,7 @@ const crypto = require("node:crypto");
 
 const FIXTURE_SECRET = "tr_idsec_conformance-fixture-not-a-secret";
 const OTHER_SECRET = "tr_idsec_conformance-another-secret";
-const MAX_IDENTITY_TOKENS = 10;
+const MAX_IDENTITY_TOKENS = 50;
 const MAX_TOKEN_BYTES = 2048;
 const MAX_LIFETIME_SECONDS = 7 * 24 * 3600;
 const CLOCK_TOLERANCE_SECONDS = 120;
@@ -71,7 +71,7 @@ function verifyToken(token, nowMs = Date.now()) {
  *
  * - `identityTokens` that is not an array of strings is a 400 in every mode (a client bug, not a bad credential).
  *   Its length and the length of each token never reject a request.
- * - At most 10 tokens are considered, the header token first, then the body list in order. Later ones are ignored.
+ * - At most 50 tokens are considered, the header token first, then the body list in order. Later ones are ignored.
  * - Required: an item whose `userId` has no valid token for that same user fails the whole request with 403.
  *   Nothing is recorded as stored. Anonymous items need no token.
  * - Required also drops anonymous events that could change a customer (anonymous identify, Installation
