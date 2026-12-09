@@ -583,7 +583,7 @@ public actor TranthorInApp {
             let batch = queue.batch(now: clock.now(), skipping: held)
             guard let customer = batch.first?.customer else { break }
             let sent: Sent
-            do { sent = try await send("events", customer, ["events": .array(batch.map(\.wire))]) }
+            do { sent = try await send("events", customer, ["events": .array(batch.map(\.wire)), "platform": "ios"]) }
             catch { reportBackOff(retryAfter: nil); break }
             // Once shut down, a newer client may own the file: leave it alone. The server ignores a repeat.
             guard !stopped else { return }

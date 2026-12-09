@@ -30,6 +30,14 @@ final class ReportTests: InAppTestCase {
         XCTAssertEqual(pending, 0)
     }
 
+    func testEveryReportRequestNamesThePlatform() async throws {
+        let h = harness()
+        try await h.start(manual)
+        await h.inApp.report("m1", .shown)
+        await h.advance(1)
+        XCTAssertEqual(h.api.eventRequests.first?.body["platform"], "ios")
+    }
+
     func testReportsEachThingOncePerItemAndIgnoresNoItem() async throws {
         let h = harness()
         try await h.start(manual)
