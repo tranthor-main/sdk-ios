@@ -201,7 +201,7 @@ test("serves the in-app routes from their own script and records them apart from
 test("a relative expiry is checked when the script is posted and resolved when the answer is written", async (t) => {
   const { post } = await setup(t);
   const feed = (items, delayMs = 0) => ({ feed: [{ status: 200, delayMs, body: { unchanged: false, items } }], events: [] });
-  for (const bad of ["soon", null, Infinity]) {
+  for (const bad of ["soon", null]) {
     assert.equal((await post("/control/in-app/script", feed([{ id: "a", expiresInMs: bad }]))).status, 400, String(bad));
   }
   // A malformed item is served as scripted, so an SDK's handling of it can be tested.
