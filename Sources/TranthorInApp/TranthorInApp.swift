@@ -73,7 +73,8 @@ public actor TranthorInApp {
 
     private static let formats = InAppItem.Format.allCases.map(\.rawValue)
     private static let actions = ["url", "dismiss"]
-    private static let shape = (formats + actions + ["ios"]).joined(separator: ",")
+    private static let platform = "ios"
+    private static let shape = (formats + actions + [platform]).joined(separator: ",")
     private static let reportDelay = 1.0
     private static let heldReportRetry = 60.0
     /// The longest a message lives; the mark of an item the cache does not hold lasts this long.
@@ -377,7 +378,7 @@ public actor TranthorInApp {
         var body: [String: JSONValue] = [
             "limit": 50, "formats": .array(Self.formats.map(JSONValue.string)),
             "actions": .array(Self.actions.map(JSONValue.string)),
-            "sdk": ["name": "ios", "version": .string(TranthorSDKVersion.current)], "platform": "ios"]
+            "sdk": ["name": "ios", "version": .string(TranthorSDKVersion.current)], "platform": .string(Self.platform)]
         if cache?.shape == Self.shape, let etag = cache?.etag { body["etag"] = .string(etag) }
         lastFetch = clock.now()
         let sent: Sent
@@ -583,7 +584,7 @@ public actor TranthorInApp {
             let batch = queue.batch(now: clock.now(), skipping: held)
             guard let customer = batch.first?.customer else { break }
             let sent: Sent
-            do { sent = try await send("events", customer, ["events": .array(batch.map(\.wire)), "platform": "ios"]) }
+            do { sent = try await send("events", customer, ["events": .array(batch.map(\.wire)), "platform": .string(Self.platform)]) }
             catch { reportBackOff(retryAfter: nil); break }
             // Once shut down, a newer client may own the file: leave it alone. The server ignores a repeat.
             guard !stopped else { return }

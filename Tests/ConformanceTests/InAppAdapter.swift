@@ -2,8 +2,7 @@ import Foundation
 @_spi(Testing) import TranthorSDK
 @testable import TranthorInApp
 
-/// Draws nothing: records what it was asked to show, reports it shown and closes it at once, as a user who reads
-/// each message and dismisses it would.
+/// Draws nothing: records what it was asked to show, reports it shown and closes it at once.
 @MainActor
 final class ScriptedPresenter: InAppPresenting {
     private(set) var displayed: [(id: String, atMs: Double)] = []
@@ -22,6 +21,7 @@ final class ScriptedPresenter: InAppPresenting {
 final class InAppAdapter {
     private let app: TranthorInApp
     private let presenter: ScriptedPresenter?
+    private let openedBox: OpenedBox
     /// Every item the SDK has served, so a tap can still name one it has since consumed.
     private var seen: [String: InAppItem] = [:]
 
@@ -44,7 +44,6 @@ final class InAppAdapter {
                                   presenter: presenter, foreground: settings?["foreground"]?.bool ?? false,
                                   opener: { url in box.append(url.absoluteString) })
     }
-    private let openedBox: OpenedBox
 
     var openedLinks: [String] { openedBox.snapshot }
 
@@ -61,9 +60,9 @@ final class InAppAdapter {
         }
         await app.report(itemId, type, buttonId: buttonId, reason: reason)
     }
-    func tap(_ itemId: String, buttonId: String?) async {
+    func tap(_ itemId: String, buttonId: String?) async throws {
         await remember()
-        guard let item = seen[itemId] else { return }
+        guard let item = seen[itemId] else { throw CheckFailure("inAppTap: the SDK never served \(itemId)") }
         var button: InAppButton?
         if let buttonId {
             // A button the item does not hold does nothing.
@@ -94,10 +93,10 @@ final class OpenedBox: @unchecked Sendable {
 
 // MARK: - What holds for every in-app request
 
-private let iso = try! NSRegularExpression(pattern: "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]+)?Z$")
+private let isoTimestamp = try! NSRegularExpression(pattern: "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]+)?Z$")
 
 func isISO8601(_ text: String) -> Bool {
-    guard iso.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)) != nil else { return false }
+    guard isoTimestamp.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)) != nil else { return false }
     let plain = ISO8601DateFormatter()
     let fractional = ISO8601DateFormatter()
     fractional.formatOptions = [.withInternetDateTime, .withFractionalSeconds]

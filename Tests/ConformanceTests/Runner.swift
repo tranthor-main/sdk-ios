@@ -278,7 +278,7 @@ final class ScenarioRunner {
             case "inAppReport":
                 try await inApp.report(step["itemId"]?.string ?? "", type: step["type"]?.string ?? "",
                                        buttonId: step["buttonId"]?.string, reason: step["reason"]?.string)
-            case "inAppTap": await inApp.tap(step["itemId"]?.string ?? "", buttonId: step["buttonId"]?.string)
+            case "inAppTap": try await inApp.tap(step["itemId"]?.string ?? "", buttonId: step["buttonId"]?.string)
             default: try await assertInApp(step, inApp)
             }
         case "anonymousId":
