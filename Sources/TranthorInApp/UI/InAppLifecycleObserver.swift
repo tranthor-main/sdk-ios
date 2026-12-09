@@ -25,7 +25,9 @@ final class InAppLifecycleObserver {
     }
 
     static func open(_ url: URL) {
-        UIApplication.shared.open(url)
+        UIApplication.shared.open(url) { opened in
+            if !opened { TranthorInApp.logger.warning("In-app link could not be opened.") }
+        }
     }
 }
 #endif

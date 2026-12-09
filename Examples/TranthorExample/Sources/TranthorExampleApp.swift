@@ -20,6 +20,7 @@ struct ExampleView: View {
     @ObservedObject var inApp: ExampleInAppModel
     @State private var showLog = false
     @State private var showInApp = false
+    @State private var openedInAppAtLaunch = false
     var body: some View {
         NavigationView {
             Form {
@@ -112,7 +113,10 @@ struct ExampleView: View {
                         Button("In-app") { inApp.useKey(model.writeKey); showInApp = true }.accessibilityIdentifier("openInApp")
                     }
                 }
-                .onAppear { if inApp.connectsAtLaunch, inApp.inApp == nil { showInApp = true } }
+                .onAppear {
+                    // Once, at launch: coming back to this screen later must not push the in-app screen again.
+                    if inApp.connectsAtLaunch, inApp.inApp == nil, !openedInAppAtLaunch { openedInAppAtLaunch = true; showInApp = true }
+                }
                 .sheet(isPresented: $showLog) {
                     NavigationView {
                         ScrollView { Text(model.lines.joined(separator: "\n")).font(.system(.caption, design: .monospaced)).frame(maxWidth: .infinity, alignment: .leading).padding().textSelection(.enabled) }

@@ -28,7 +28,7 @@ protocol InAppPresenting: AnyObject, Sendable {
 
 /// What a tap means for the reports: the one place that decides it. A button that only closes, such as "Not now", is
 /// a dismissal that keeps its button id; a tap that goes somewhere is a click, and a tap on something with no action is
-/// not. A tapped card is also read.
+/// not. A card tapped for anything but closing is also read.
 enum InAppTapRule {
     static func reports(for item: InAppItem, button: InAppButton?) -> [(type: InAppReportType, buttonId: String?, reason: InAppDismissReason?)] {
         if let button, button.action == .dismiss { return [(.dismissed, button.id, .closeButton)] }

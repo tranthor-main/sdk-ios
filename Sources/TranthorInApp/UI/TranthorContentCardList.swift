@@ -16,6 +16,8 @@ public struct TranthorContentCardList: View {
     private let inApp: TranthorInApp
     private let style: TranthorInAppStyle
     @State private var cards: [InAppItem] = []
+    /// False until the first read of the feed has ended, so "No messages yet" is not shown while it runs.
+    @State private var loaded = false
 
     /// Creates the list for `inApp`.
     public init(inApp: TranthorInApp, style: TranthorInAppStyle = TranthorInAppStyle()) {
@@ -26,7 +28,7 @@ public struct TranthorContentCardList: View {
     public var body: some View {
         let inApp = inApp
         InAppCardRows(
-            cards: cards, style: style, image: { _ in nil },
+            cards: cards, style: style, showsEmpty: loaded, image: { _ in nil },
             onTap: { card in Task { await inApp.tap(card) } },
             onButton: { card, button in Task { await inApp.tap(card, button: button) } },
             onDismiss: { card in Task { await inApp.dismiss(card.id, reason: .swipe) } },
@@ -34,7 +36,10 @@ public struct TranthorContentCardList: View {
         .task {
             for await snapshot in await inApp.updates() { cards = snapshot.cards }
         }
-        .task { _ = await inApp.fetchCards() }
+        .task {
+            _ = await inApp.fetchCards()
+            loaded = true
+        }
         .refreshable { await inApp.refresh() }
     }
 }
@@ -42,6 +47,7 @@ public struct TranthorContentCardList: View {
 struct InAppCardRows: View {
     let cards: [InAppItem]
     let style: TranthorInAppStyle
+    var showsEmpty = true
     let image: (InAppItem) -> UIImage?
     var onTap: @MainActor (InAppItem) -> Void = { _ in }
     var onButton: @MainActor (InAppItem, InAppButton) -> Void = { _, _ in }
@@ -66,7 +72,7 @@ struct InAppCardRows: View {
             }
             .listStyle(.plain)
             .overlay {
-                if cards.isEmpty { Text("No messages yet").foregroundColor(.secondary) }
+                if cards.isEmpty, showsEmpty { Text("No messages yet").foregroundColor(.secondary) }
             }
         }
     }

@@ -87,11 +87,17 @@
         "requests": [
           {
             "route": "feed",
-            "identityToken": "t1"
+            "identityToken": "t1",
+            "body": {
+              "userId": "known-user"
+            }
           },
           {
             "route": "feed",
-            "identityToken": "t2"
+            "identityToken": "t2",
+            "body": {
+              "userId": "known-user"
+            }
           }
         ],
         "cards": [

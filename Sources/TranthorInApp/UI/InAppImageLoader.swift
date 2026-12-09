@@ -32,11 +32,17 @@ final class InAppImageLoader: Sendable {
         let download = Download(maximumBytes: Self.maximumBytes) { [self] in permits($0) }
         let session = URLSession(configuration: configuration, delegate: download, delegateQueue: nil)
         defer { session.finishTasksAndInvalidate() }
-        let data: Data? = await withCheckedContinuation { continuation in
-            download.continuation = continuation
-            session.dataTask(with: url).resume()
+        let task = session.dataTask(with: url)
+        // A caller that gave up (its card scrolled away, its message was taken down) stops the download.
+        let data: Data? = await withTaskCancellationHandler {
+            await withCheckedContinuation { continuation in
+                download.continuation = continuation
+                task.resume()
+            }
+        } onCancel: {
+            task.cancel()
         }
-        guard let data, let image = await Task.detached(operation: { Self.decode(data) }).value else { return nil }
+        guard !Task.isCancelled, let data, let image = await Task.detached(operation: { Self.decode(data) }).value else { return nil }
         let cost = (image.cgImage?.bytesPerRow ?? 0) * (image.cgImage?.height ?? 0)
         Self.cache.images.setObject(image, forKey: url as NSURL, cost: cost)
         return image

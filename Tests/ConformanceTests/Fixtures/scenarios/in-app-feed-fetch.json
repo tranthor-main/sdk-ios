@@ -90,6 +90,41 @@
               },
               {
                 "v": 1,
+                "id": "m3",
+                "kind": "message",
+                "format": "modal",
+                "priority": 9,
+                "pinned": false,
+                "read": false,
+                "state": "pending",
+                "createdAt": "2026-01-01T09:00:00Z",
+                "expiresAt": "2099-01-01T00:00:00Z",
+                "content": {
+                  "title": "Welcome",
+                  "body": "Your first order ships free.",
+                  "buttons": [
+                    {
+                      "id": "primary",
+                      "label": "Shop now",
+                      "action": {
+                        "type": "url",
+                        "url": "shop://sale"
+                      }
+                    },
+                    {
+                      "id": "secondary",
+                      "label": "Not now",
+                      "action": {
+                        "type": "dismiss"
+                      }
+                    }
+                  ],
+                  "tapAction": null
+                },
+                "theme": {}
+              },
+              {
+                "v": 1,
                 "id": "c-old",
                 "kind": "card",
                 "format": null,
@@ -186,7 +221,8 @@
         ],
         "messages": [
           "m1",
-          "m2"
+          "m2",
+          "m3"
         ],
         "cards": [
           "c-pinned",

@@ -104,7 +104,7 @@ func isISO8601(_ text: String) -> Bool {
 }
 
 /// A report as the server hears it, keyed by item and type: sent again, it must be the same report.
-struct SentReport: Equatable { let eventId: String; let at: String }
+struct SentReport: Equatable { let eventId: String; let at: String; var buttonId: String?; var reason: String? }
 
 /// Checks one recorded in-app request against the rules every scenario shares.
 func checkInAppRequest(_ request: J, writeKey: String, platform: String, tokens: [String: String], sent: inout [String: SentReport]) throws {
@@ -130,8 +130,10 @@ func checkInAppRequest(_ request: J, writeKey: String, platform: String, tokens:
     for event in events {
         guard let eventId = event["eventId"]?.string, !eventId.isEmpty else { throw CheckFailure("\(label): eventId") }
         guard let at = event["at"]?.string, isISO8601(at) else { throw CheckFailure("\(label): at") }
-        let key = "\(event["itemId"]?.string ?? "") \(event["type"]?.string ?? "")"
-        let report = SentReport(eventId: eventId, at: at)
+        guard let itemId = event["itemId"]?.string, !itemId.isEmpty,
+              let type = event["type"]?.string, InAppReportType(rawValue: type) != nil else { throw CheckFailure("\(label): itemId/type") }
+        let key = "\(itemId) \(type)"
+        let report = SentReport(eventId: eventId, at: at, buttonId: event["buttonId"]?.string, reason: event["reason"]?.string)
         if let earlier = sent[key] { try require(earlier == report, "\(label): \(key) sent again is the same report") }
         else {
             try require(!sent.values.contains { $0.eventId == eventId }, "\(label): distinct reports need distinct eventIds")

@@ -24,7 +24,7 @@ protocol InAppTransport: Sendable {
 /// The clock and timers, so tests drive time.
 struct InAppClock: Sendable {
     let now: @Sendable () -> Date
-    /// Waits for a number of seconds; throws when cancelled.
+    /// Waits for a number of seconds, a day at most; throws when cancelled.
     let sleep: @Sendable (Double) async throws -> Void
 
     static let live = InAppClock(now: { Date() }, sleep: { seconds in

@@ -150,8 +150,11 @@ final class ReportTests: InAppTestCase {
         await h.inApp.shutdown()
         h.api.release()
         await h.settle()
-        let pending = await h.inApp.pendingReportCount
+        var pending = await h.inApp.pendingReportCount
         XCTAssertEqual(pending, 1, "A newer client owns the file now")
+        try await h.relaunch(manual)
+        pending = await h.inApp.pendingReportCount
+        XCTAssertEqual(pending, 1, "The report is still on disk for the next client")
     }
 
     func testHonoursRetryAfterBeforeSendingAgain() async throws {
@@ -184,8 +187,11 @@ final class ReportTests: InAppTestCase {
         try await h.start(manual)
         await h.inApp.report("old", .shown)
         h.clock.jump(8 * 86400)
-        for index in 0..<520 { await h.inApp.report("m\(index)", .shown) }
+        for index in 0..<20 { await h.inApp.report("m\(index)", .shown) }
         var pending = await h.inApp.pendingReportCount
+        XCTAssertEqual(pending, 20, "The report older than 7 days went, well under the 500")
+        for index in 20..<520 { await h.inApp.report("m\(index)", .shown) }
+        pending = await h.inApp.pendingReportCount
         XCTAssertEqual(pending, 500)
         h.api.answer("events", .reply(InAppResponse(status: 200)))
         h.clock.jump(700)
@@ -272,6 +278,42 @@ final class ReportTests: InAppTestCase {
         await h.inApp.report("m1", .shown)
         await h.advance(1)
         XCTAssertEqual(h.api.eventRequests.last?.body["userId"], "u1")
+    }
+
+    func testReportsRemovedWhileTheFileCannotBeReadAreGoneOnceItCan() async throws {
+        let h = harness()
+        h.api.answer("events", .offline)
+        try await h.start(manual)
+        await h.inApp.report("m1", .shown)
+        let file = try h.inAppFile("inapp-reports.json")
+        try h.lock(file, true)
+        try await h.relaunch(manual)
+        try await h.sdk.optOut()
+        await h.settle()
+        try await h.sdk.optIn()
+        await h.settle()
+        try h.lock(file, false)
+        await h.inApp.report("m2", .shown)
+        await h.settle()
+        h.api.answer("events", .reply(InAppResponse(status: 200)))
+        h.clock.jump(700)
+        await h.inApp.flushReports()
+        XCTAssertEqual(events(h.api.eventRequests.last).map { $0["itemId"] }, ["m2"], "m1 was discarded by the opt-out")
+    }
+
+    func testAnUnreadableStateFileIsNotWrittenOverAndItsMarksComeBack() async throws {
+        let h = harness()
+        h.api.answer("feed", feed([rawItem("m1"), rawItem("m2")]))
+        try await h.start(manual)
+        await h.inApp.reportShown("m1")
+        let file = try h.inAppFile("inapp-state.json")
+        try h.lock(file, true)
+        try await h.relaunch(manual)
+        await h.inApp.reportShown("m2")
+        try h.lock(file, false)
+        try await h.relaunch(manual)
+        let messages = await h.messageIds
+        XCTAssertEqual(messages, ["m2"], "m1 is still marked shown; what the locked launch recorded was only in memory")
     }
 
     func testOptingOutDiscardsWaitingReportsAndRecordsNone() async throws {

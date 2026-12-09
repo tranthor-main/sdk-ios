@@ -86,14 +86,17 @@ public struct TranthorContentCardView: View {
                     Text(verbatim: body).font(font(15, .regular)).fixedSize(horizontal: false, vertical: true)
                 }
                 ForEach(card.content.buttons) { button in
+                    // The first button is filled; the others are plain, in the theme's secondary color, as on a message.
+                    let primary = button.id == card.content.buttons.first?.id
                     Button { onButton?(button) } label: {
                         Text(verbatim: button.label)
                             .font(font(15, .semibold))
-                            .foregroundColor(style.buttonText ?? Color(palette.buttonText))
+                            .foregroundColor(primary ? style.buttonText ?? Color(palette.buttonText)
+                                             : behind ? .white : Color(palette.secondaryButtonText))
                             .padding(.horizontal, 16)
                             .frame(minHeight: 44)
                             .background(RoundedRectangle(cornerRadius: radius)
-                                .fill(style.buttonBackground ?? Color(palette.buttonBackground)))
+                                .fill(primary ? style.buttonBackground ?? Color(palette.buttonBackground) : .clear))
                     }
                     .buttonStyle(.borderless)
                     .padding(.top, 4)
@@ -110,10 +113,13 @@ public struct TranthorContentCardView: View {
         .contentShape(Rectangle())
         .onTapGesture { onTap?() }
         .accessibilityElement(children: .contain)
-        .accessibilityAction { onTap?() }
+        .inAppActivation(onTap)
         .task(id: card.content.image?.url) {
+            downloaded = nil
             guard preloaded == nil, let wanted = card.content.image else { return }
-            downloaded = await InAppImageLoader(allowedHosts: wanted.allowedHosts).image(wanted.url)
+            let loaded = await InAppImageLoader(allowedHosts: wanted.allowedHosts).image(wanted.url)
+            // The row may show another card by now: its own task sets its picture.
+            if !Task.isCancelled { downloaded = loaded }
         }
     }
 
@@ -132,6 +138,13 @@ public struct TranthorContentCardView: View {
         return Image(uiImage: image).resizable().scaledToFill()
             .accessibilityLabel(Text(verbatim: alt))
             .accessibilityHidden(alt.isEmpty)
+    }
+}
+
+private extension View {
+    /// The assistive "activate" action, only where a tap does something.
+    @ViewBuilder func inAppActivation(_ onTap: (@MainActor () -> Void)?) -> some View {
+        if let onTap { accessibilityAction { onTap() } } else { self }
     }
 }
 #endif

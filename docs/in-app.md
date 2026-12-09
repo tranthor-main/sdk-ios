@@ -72,7 +72,7 @@ A button that only closes (such as "Not now") is recorded as **dismissed**, with
 
 ## When it talks to Tranthor
 
-It fetches after `identify` and `reset`, when the app comes to the foreground, every 60 seconds while it stays there (longer if the server asks), a few seconds after a track event is delivered, and on `refresh()`. Never in the background. A `429` or server error backs off; the response that in-app messaging is off stops it for an hour.
+It fetches after `identify` and `reset`, when the app comes to the foreground, every 60 seconds while it stays there (longer if the server asks), a few seconds after a track event is delivered, and on `refresh()`. It never fetches on its own in the background; `refresh()`, `fetchMessages()` and `fetchCards()` do what you ask wherever you call them. A `429` or server error backs off; the response that in-app messaging is off stops it for an hour.
 
 Reports are queued on disk and sent in batches, so they survive being offline: at most 500, for 7 days.
 

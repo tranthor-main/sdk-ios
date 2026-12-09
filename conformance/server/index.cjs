@@ -37,15 +37,25 @@ function readJson(request) {
   });
 }
 
+const isRecord = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
+
 // A scenario file cannot hold "five seconds from now": `expiresInMs` becomes `expiresAt` as the feed is served.
+// Anything else in `items`, a malformed item included, is served as scripted.
 function resolveExpiry(body) {
   if (!Array.isArray(body?.items)) return body;
   return {
     ...body,
-    items: body.items.map(({ expiresInMs, ...item }) =>
-      expiresInMs === undefined ? item : { ...item, expiresAt: new Date(Date.now() + expiresInMs).toISOString() }),
+    items: body.items.map((item) => {
+      if (!isRecord(item) || item.expiresInMs === undefined) return item;
+      const { expiresInMs, ...rest } = item;
+      return { ...rest, expiresAt: new Date(Date.now() + expiresInMs).toISOString() };
+    }),
   };
 }
+
+// Refused when the script is posted, not when the feed is asked for, where it would look like the server's refusal.
+const validExpiry = (script) => script.every((entry) => !Array.isArray(entry.body?.items) ||
+  entry.body.items.every((item) => !isRecord(item) || item.expiresInMs === undefined || Number.isFinite(item.expiresInMs)));
 
 // What an in-app route answers once its script is spent: a feed that changes nothing, and reports all taken. Like the
 // server, it accepts `pushPermission` and does nothing with it.
@@ -78,7 +88,8 @@ function createMockServer() {
           ...(entry.location === undefined ? {} : { Location: entry.location }),
           ...(entry.body === undefined ? {} : { "Content-Type": "application/json" }),
         });
-        response.end(entry.body === undefined ? undefined : JSON.stringify(entry.body));
+        // `resolve` runs as the answer is written, after any delay.
+        response.end(entry.body === undefined ? undefined : JSON.stringify(entry.resolve ? entry.resolve(entry.body) : entry.body));
       } catch {
         // Also contain errors from delayed callbacks, outside the request handler.
         response.destroy();
@@ -117,8 +128,8 @@ function createMockServer() {
       }
       if (request.method === "POST" && path === "/control/in-app/script") {
         const body = await readJson(request);
-        if (!body || Object.keys(body).sort().join() !== "events,feed" || !IN_APP_ROUTES.every((route) => validScript(body[route]))) {
-          return json(response, 400, { error: "Expected { feed: [script entries], events: [script entries] }" });
+        if (!body || Object.keys(body).sort().join() !== "events,feed" || !IN_APP_ROUTES.every((route) => validScript(body[route])) || !validExpiry(body.feed)) {
+          return json(response, 400, { error: "Expected { feed: [script entries], events: [script entries] }; an item's expiresInMs is a finite number" });
         }
         inApp.script = body;
         inApp.cursor = { feed: 0, events: 0 };
@@ -169,7 +180,7 @@ function createMockServer() {
         }
         if (requestGeneration !== generation) return response.destroy();
         const entry = scripted ?? inAppDefault(inAppRoute, record.body);
-        return send(request, response, { ...entry, body: resolveExpiry(entry.body) });
+        return send(request, response, { ...entry, resolve: resolveExpiry });
       }
       if (request.method === "POST" && path === BATCH_PATH) {
         // Reserve script order at arrival, even if another body finishes reading first. A malformed or oversize

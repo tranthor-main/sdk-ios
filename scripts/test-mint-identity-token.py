@@ -41,6 +41,9 @@ class MintTests(unittest.TestCase):
             self.assertEqual(result.returncode, 2, seconds)
             self.assertEqual(result.stdout, '')
         self.assertEqual(mint('sam', '604800').returncode, 0)
+        typo = mint('sam', 'soon')
+        self.assertEqual(typo.returncode, 2)
+        self.assertNotIn('Traceback', typo.stderr)
 
     def test_needs_the_secret_and_a_user(self):
         self.assertEqual(mint('sam', secret='').returncode, 2)

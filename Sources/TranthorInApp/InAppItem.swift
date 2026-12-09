@@ -52,7 +52,8 @@ public struct InAppButton: Sendable, Equatable, Identifiable {
 public struct InAppImage: Sendable, Equatable {
     /// Where the image sits.
     public enum Placement: String, Sendable { case above, behind }
-    /// Always `https`.
+    /// Always `https`. The ready-made views load it only from `allowedImageHosts`; an app that draws items itself
+    /// applies that list to this URL itself.
     public let url: URL
     /// The alternative text; empty hides the image from assistive technology.
     public let alt: String
@@ -135,7 +136,7 @@ extension InAppItem {
               let expiresAt = value["expiresAt"]?.string.flatMap(parseDate) else { return nil }
         let priority = value["priority"]?.number ?? 0
         return InAppItem(
-            id: id, kind: kind, format: value["format"]?.string.flatMap(Format.init),
+            id: id, kind: kind, format: kind == .message ? value["format"]?.string.flatMap(Format.init) : nil,
             priority: abs(priority) < 1_000_000 ? Int(priority) : 0,
             pinned: value["pinned"]?.bool == true, read: value["read"]?.bool == true,
             createdAt: value["createdAt"]?.string.flatMap(parseDate) ?? .distantPast, expiresAt: expiresAt,

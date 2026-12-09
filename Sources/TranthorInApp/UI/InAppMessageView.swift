@@ -158,7 +158,17 @@ final class InAppMessageView: UIView {
             text.addArrangedSubview(row)
         }
         if let body = item.content.body {
-            text.addArrangedSubview(label(body, size: bodySize, weight: .regular, identifier: "tranthor.body"))
+            let label = label(body, size: bodySize, weight: .regular, identifier: "tranthor.body")
+            if item.content.title == nil, trailingForClose {
+                // With no title beside the close button, the body keeps clear of it.
+                let row = stack(.horizontal, spacing: 0)
+                row.isLayoutMarginsRelativeArrangement = true
+                row.directionalLayoutMargins = NSDirectionalEdgeInsets(top: 0, leading: 0, bottom: 0, trailing: 32)
+                row.addArrangedSubview(label)
+                text.addArrangedSubview(row)
+            } else {
+                text.addArrangedSubview(label)
+            }
         }
         return text
     }

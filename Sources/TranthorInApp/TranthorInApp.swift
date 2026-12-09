@@ -28,6 +28,8 @@ public actor TranthorInApp {
     /// Rises whenever the customer changes, so a late answer for the previous one is thrown away.
     private var generation = 0
     private var cache: InAppCachedState?
+    /// True while the state file is there but cannot be read (before first unlock): it is not written over.
+    private var stateUnread = false
     private var items: [InAppItem] = []
     private var observers: [UUID: AsyncStream<InAppSnapshot>.Continuation] = [:]
     private var signalTask: Task<Void, Never>?
@@ -118,7 +120,7 @@ public actor TranthorInApp {
         files = InAppFiles(folder: await sdk.storageFolder, host: host, writeKey: sdk.apiWriteKey,
                            write: { data, url in try sdk.writeProtected(data, to: url) })
         queue = InAppReportQueue(files: files)
-        cache = files.loadState()
+        if let stored = files.loadState() { cache = stored } else { stateUnread = true }
         guard configuration.enabled else { return }
         let signals = await sdk.signals()
         signalTask = Task { [weak self] in
@@ -285,6 +287,7 @@ public actor TranthorInApp {
             changeCustomer()
             cache = nil
             items = []
+            stateUnread = false
             files.save(nil as InAppCachedState?)
             queue.removeAll { _ in true }
             cancelFetchTimers()
@@ -312,7 +315,7 @@ public actor TranthorInApp {
         if let userId = next.userId { queue.removeAll { $0.userId != nil && $0.userId != userId } }
         if cache?.customer != next {
             cache = InAppCachedState(customer: next)
-            files.save(cache)
+            saveState()
         }
         items = parse(cache?.items ?? [])
         changed()
@@ -405,7 +408,7 @@ public actor TranthorInApp {
         next.items = served
         cache = next
         items = parse(served)
-        files.save(cache)
+        saveState()
         changed()
         return .updated
     }
@@ -418,7 +421,7 @@ public actor TranthorInApp {
             cache?.items = []
             cache?.etag = nil
             items = []
-            files.save(cache)
+            saveState()
             changed()
         } else if status == 429 {
             serverWait = clock.now().addingTimeInterval(response.retryAfter ?? 60)
@@ -542,7 +545,7 @@ public actor TranthorInApp {
         // Queued before the item is marked done: a process killed between the two repeats a report, never loses one.
         queue.add(InAppReport(customer: customer, eventId: uuid(), itemId: itemId, type: type.rawValue, at: now,
                               buttonId: buttonId, reason: reason?.rawValue), now: now)
-        files.save(cache)
+        saveState()
         changed()
         // A tap may open a link that leaves the app, so a click does not wait to be batched.
         scheduleFlush(after: type == .clicked ? 0 : Self.reportDelay)
@@ -741,4 +744,19 @@ public actor TranthorInApp {
     }
 
     private func removeObserver(_ id: UUID) { observers[id] = nil }
+
+    /// Writes the state, unless the stored one cannot be read yet. Once it can, the same customer's stored marks are
+    /// kept with the ones made meanwhile, so nothing already reported is reported again.
+    private func saveState() {
+        if stateUnread {
+            guard let stored = files.loadState() else { return }
+            stateUnread = false
+            if let stored, stored.customer == cache?.customer {
+                cache?.marks.merge(stored.marks) { current, old in
+                    InAppMark(types: current.types.union(old.types), expiresAt: max(current.expiresAt, old.expiresAt))
+                }
+            }
+        }
+        files.save(cache)
+    }
 }

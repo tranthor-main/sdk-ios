@@ -54,7 +54,13 @@ struct InAppFiles: Sendable {
         try? FileManager.default.createDirectory(at: self.folder, withIntermediateDirectories: true)
     }
 
-    func loadState() -> InAppCachedState? { load(InAppCachedState.self, from: stateURL) }
+    /// Nil when the file is there but cannot be read yet (before first unlock): do not write over it. A missing or
+    /// damaged file is no state.
+    func loadState() -> InAppCachedState?? {
+        guard FileManager.default.fileExists(atPath: stateURL.path) else { return .some(nil) }
+        guard let data = try? Data(contentsOf: stateURL) else { return nil }
+        return .some(try? JSONDecoder().decode(InAppCachedState.self, from: data))
+    }
     /// Nil when the file is there but cannot be read yet (before first unlock): do not write over it.
     func loadReports() -> [InAppReport]? {
         guard FileManager.default.fileExists(atPath: reportsURL.path) else { return [] }
@@ -65,9 +71,6 @@ struct InAppFiles: Sendable {
     func save(_ state: InAppCachedState?) { save(state, to: stateURL) }
     func save(_ reports: [InAppReport]) { save(reports.isEmpty ? nil : reports, to: reportsURL) }
 
-    private func load<Value: Decodable>(_ type: Value.Type, from url: URL) -> Value? {
-        (try? Data(contentsOf: url)).flatMap { try? JSONDecoder().decode(type, from: $0) }
-    }
     private func save<Value: Encodable>(_ value: Value?, to url: URL) {
         do {
             guard let value else {
@@ -75,6 +78,8 @@ struct InAppFiles: Sendable {
                 return
             }
             try write(JSONEncoder().encode(value), url)
-        } catch {}
+        } catch {
+            TranthorInApp.logger.debug("In-app state not saved: \(String(describing: type(of: error)), privacy: .public)")
+        }
     }
 }

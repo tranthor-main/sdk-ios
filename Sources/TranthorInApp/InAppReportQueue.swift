@@ -30,6 +30,8 @@ struct InAppReportQueue {
     private let files: InAppFiles
     /// False until the file has been read, so a locked phone's reports are not overwritten.
     private var loaded: Bool
+    /// Removals asked for while the file could not be read: they apply to what it holds once it can be.
+    private var deferred: [(InAppCustomer) -> Bool] = []
 
     init(files: InAppFiles) {
         self.files = files
@@ -59,9 +61,10 @@ struct InAppReportQueue {
         save()
     }
 
-    mutating func removeAll(where shouldRemove: (InAppCustomer) -> Bool) {
+    mutating func removeAll(where shouldRemove: @escaping (InAppCustomer) -> Bool) {
         reload()
         let count = reports.count
+        if !loaded { deferred.append(shouldRemove) }
         reports.removeAll { shouldRemove($0.customer) }
         if reports.count != count { save() }
     }
@@ -74,7 +77,10 @@ struct InAppReportQueue {
 
     private mutating func reload() {
         guard !loaded, let stored = files.loadReports() else { return }
-        reports = stored + reports
+        // In the order they were asked for, and only on what was stored before them.
+        let kept = stored.filter { report in !deferred.contains { $0(report.customer) } }
+        deferred = []
+        reports = kept + reports
         loaded = true
     }
 

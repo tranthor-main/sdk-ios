@@ -311,7 +311,9 @@ timers and transport and removes per-scenario storage after the final assertion.
 
 Declare a nonempty string `name`, `capabilities` using only the names below,
 `suiteVersion` matching the pinned suite VERSION,
-and `knownFailures` before running. The optional `lifecycleSource` field is
+and `knownFailures` before running. An adapter declaring `in-app` also declares
+`platform` (`"ios"`, `"android"` or `"web"`); without one of these the suite MUST fail to load.
+The optional `lifecycleSource` field is
 `"os-hook"` or `"public-method"`; adapters declaring `lifecycle` MUST supply it.
 The runner MUST report it in the summary. `knownFailures` is a versioned
 per-adapter list of `{id, reason, tracking}` entries (scenario ID, nonempty reason, issue/reference).
@@ -333,7 +335,7 @@ skip. A known failure for a scenario that `unless` skips MUST fail suite loading
 CI must fail on schema errors or any failure. Emit one JSON line per scenario
 with `{id, result: "pass"|"fail"|"skip"|"xfail", reason?}` and a final summary containing
 `adapter`, `capabilities`, `suiteVersion`, `knownFailures`, `validated`,
-`passed`, `failed`, `skipped`, `xfailed`, `lifecycleSource`; exit nonzero
+`passed`, `failed`, `skipped`, `xfailed`, `lifecycleSource`, and `platform` when one is declared; exit nonzero
 when failed > 0 or the suite cannot load. CI owners should require their intended
 capabilities so mobile checks cannot silently disappear through misdeclaration.
 
@@ -551,7 +553,7 @@ Added in suite 1.7.0. Spec: in-app messages and content cards, 1.2, 5.3, 5.5 and
 
 `config.inApp`: `allowedLinkPrefixes`, `onAction` (`"handled"` or `"notHandled"`: the app's handler answers that to every tap), `foreground`, and `display.minimumIntervalSeconds` (the SDK draws its messages itself, through a scripted presenter that reports each message shown and closes it at once).
 
-`server.inApp.feed` and `.events` are scripted like `server.responses`, one entry per request to that route, in arrival order. When a script is spent a feed answers `200 { unchanged: true, items: [] }`, so an extra fetch never empties a list, and events answers `200 { accepted, ignored: 0 }`. In a feed answer an item may carry `expiresInMs` instead of `expiresAt`: the mock resolves it when it serves the feed.
+`server.inApp.feed` and `.events` are scripted like `server.responses`, one entry per request to that route, in arrival order. When a script is spent a feed answers `200 { unchanged: true, items: [], pollAfterSeconds: 60 }`, so an extra fetch never empties a list, and events answers `200 { accepted, ignored: 0 }`. In a feed answer an item may carry `expiresInMs` instead of `expiresAt`: the mock resolves it as it writes the answer, after any `delayMs`. It must be a finite number, or the script is refused with 400; an item that is not an object is served as scripted.
 
 `expect` of `assertInApp`:
 

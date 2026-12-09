@@ -41,7 +41,7 @@ struct InAppSystem {
                   var top = window.rootViewController, top.viewIfLoaded?.window != nil else { continue }
             while let next = top.presentedViewController { top = next }
             if top is UIAlertController || top is UIActivityViewController || top is UIImagePickerController
-                || top is UIDocumentPickerViewController || top is PHPickerViewController { return nil }
+                || top is UIDocumentPickerViewController || top is PHPickerViewController { continue }
             return scene
         }
         return nil

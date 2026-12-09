@@ -62,11 +62,12 @@ final class ExampleInAppModel: ObservableObject {
 
     func connect() async {
         guard !connecting else { return }
+        // One snapshot: what is checked here is what connects, whatever is typed while the old client shuts down.
+        let settings = settings
         if let problem = settings.problem { status = problem; return }
         connecting = true
         defer { connecting = false }
         await disconnect()
-        let settings = settings
         defaults.set(settings.host, forKey: "inapp.host")
         defaults.set(settings.userId, forKey: "inapp.userId")
         do {
@@ -116,10 +117,12 @@ final class ExampleInAppModel: ObservableObject {
 
     func refresh() async {
         guard let inApp else { return }
-        status = Self.describe(await inApp.refresh())
+        let result = await inApp.refresh()
+        // Disconnected, or connected again, while the feed was being read: that status stands.
+        if self.inApp === inApp { status = Self.describe(result) }
     }
 
-    /// A new anonymous visitor, so a message already seen here can show again.
+    /// A new anonymous ID, so a message already seen here can show again. A set user ID is identified again afterwards.
     func resetIdentity() async {
         guard let sdk else { return }
         do {

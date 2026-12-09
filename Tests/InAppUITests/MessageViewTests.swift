@@ -31,7 +31,11 @@ final class MessageViewTests: XCTestCase {
             XCTAssertGreaterThanOrEqual(close.bounds.width, 44)
             XCTAssertGreaterThanOrEqual(close.bounds.height, 44)
             for id in ["tranthor.button.primary", "tranthor.button.secondary"] {
-                XCTAssertGreaterThanOrEqual(try XCTUnwrap(view.find(id), id).bounds.height, 44, id)
+                let button = try XCTUnwrap(view.find(id), id)
+                XCTAssertGreaterThanOrEqual(button.bounds.height, 44, id)
+                // A button is spoken by its title.
+                let title = (button as? UIButton)?.configuration?.attributedTitle.map { String($0.characters) } ?? ""
+                XCTAssertFalse(title.isEmpty, id)
             }
         }
     }

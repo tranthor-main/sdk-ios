@@ -46,7 +46,10 @@ final class ManualClock: @unchecked Sendable {
         await settle()
         while true {
             let due = lock.withLock { () -> Sleeper? in
-                guard let entry = sleepers.filter({ $0.value.deadline <= target }).min(by: { $0.value.deadline < $1.value.deadline }) else { return nil }
+                // Sleepers due at the same moment wake in the order they went to sleep.
+                guard let entry = sleepers.filter({ $0.value.deadline <= target }).min(by: { lhs, rhs in
+                    lhs.value.deadline == rhs.value.deadline ? lhs.key < rhs.key : lhs.value.deadline < rhs.value.deadline
+                }) else { return nil }
                 current = max(current, entry.value.deadline)
                 return sleepers.removeValue(forKey: entry.key)
             }
@@ -232,6 +235,18 @@ final class Harness {
         await inApp?.shutdown()
         await sdk?.shutdown()
         try? FileManager.default.removeItem(at: root)
+    }
+
+    /// One of the in-app files of this harness, by name.
+    func inAppFile(_ name: String) throws -> URL {
+        let found = FileManager.default.enumerator(at: root, includingPropertiesForKeys: nil)?
+            .compactMap { $0 as? URL }.first { $0.lastPathComponent == name }
+        return try XCTUnwrap(found, name)
+    }
+
+    /// Makes a file unreadable, as before first unlock, or readable again.
+    func lock(_ file: URL, _ locked: Bool) throws {
+        try FileManager.default.setAttributes([.posixPermissions: locked ? 0o000 : 0o644], ofItemAtPath: file.path)
     }
 
     var messageIds: [String] { get async { await inApp.snapshot.messages.map(\.id) } }

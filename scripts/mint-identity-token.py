@@ -25,7 +25,11 @@ def main() -> int:
         print(__doc__, file=sys.stderr)
         return 2
     now = int(time.time())
-    lifetime = int(sys.argv[2]) if len(sys.argv) == 3 else 3600
+    try:
+        lifetime = int(sys.argv[2]) if len(sys.argv) == 3 else 3600
+    except ValueError:
+        print("The lifetime is a whole number of seconds.", file=sys.stderr)
+        return 2
     if not 60 <= lifetime <= 7 * 86400:
         print("The lifetime is 60 seconds to 7 days; Tranthor refuses longer.", file=sys.stderr)
         return 2

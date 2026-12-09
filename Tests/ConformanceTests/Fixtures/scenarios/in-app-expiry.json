@@ -63,7 +63,6 @@
                 "read": false,
                 "state": "pending",
                 "createdAt": "2026-01-01T09:00:00Z",
-                "expiresAt": "2099-01-01T00:00:00Z",
                 "content": {
                   "title": "Welcome",
                   "body": "Your first order ships free.",
@@ -156,7 +155,6 @@
                 "read": false,
                 "state": "pending",
                 "createdAt": "2026-01-01T09:00:00Z",
-                "expiresAt": "2099-01-01T00:00:00Z",
                 "content": {
                   "title": "Offer",
                   "body": "Ten percent off.",
