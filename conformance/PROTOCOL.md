@@ -567,7 +567,7 @@ What the scenarios fix:
 3. **The tap rule** (spec 1.2), in one place: a button whose action only closes (`dismiss`, "Not now") is reported `dismissed` with its `buttonId` and reason `close_button`, never `clicked`. A tap that goes somewhere (a button with a link, or a card with a tap link) is `clicked`, with the `buttonId` when a button was tapped. A tapped card is also `read`. A tap on something with no action reports nothing, except that a card is read. A clicked item that is closed later gets its `dismissed` report after the click; the click is not repeated or taken back, and the server keeps the item clicked.
 4. **Links** (spec 8.2): a tap calls the app's handler first; if it handles the tap the SDK only reports. Otherwise a `url` action opens only if it starts with an allowed prefix (default: none). A prefix that is only a host does not allow another host that starts with it. `http:`, `javascript:` and `data:` never open, whatever the app allows. A refused link is still reported.
 5. **Expiry** (spec 1.4): an item past `expiresAt` is never served, even from the cache, and one that expires while the app runs leaves the list without another fetch.
-6. **Reports** (spec 5.5, 8.2): sent in one batch of up to 100, each with `platform`. A 2xx, or a 4xx other than 408, 425 and 429, finishes the batch; 408, 425, 429 and 5xx keep it, wait `Retry-After` and send it again unchanged.
+6. **Reports** (spec 5.5, 8.2): sent in one batch of up to 100, each with `platform`. A 2xx, or a 4xx other than 408, 425 and 429, finishes the batch; 408, 425, 429 and 5xx keep it, wait `Retry-After` and send it again unchanged. A 404 is such a 4xx whatever its body says: a plain one, without `in_app_disabled`, drops the batch too (`in-app-reports-not-found`).
 7. **One at a time**: in the foreground the SDK fetches by itself, draws one message at a time, waits `minimumIntervalSeconds` after each closes, and sends the reports without being asked.
 8. **`pushPermission`** belongs to push primers (spec v2). The server accepts it and records nothing, and so does the mock. This version of the SDKs never sends it and never offers `request_push_permission`; a button with an action they cannot perform is left out and the rest of the item is kept (`in-app-push-permission-ignored`).
 
@@ -702,7 +702,7 @@ separate ports via CONFORMANCE_PORT or separate hosts.
 
 - **1.7.0**
   - Adds the optional `in-app` capability, the adapter field `platform`, the scenario fields `server.inApp` and `config.inApp`, the steps `inAppRefresh`, `inAppReport`, `inAppTap`, `inAppFlush` and `assertInApp`, and the mock routes `/control/in-app/script`, `/control/in-app/requests`, `/api/public/apps/in-app/feed` and `/api/public/apps/in-app/events`.
-  - Adds twenty scenarios, `in-app-*` (see [In-app](#in-app-in-app)).
+  - Adds twenty-one scenarios, `in-app-*` (see [In-app](#in-app-in-app)).
   - For adapters that don't declare `in-app`, every earlier scenario keeps its meaning.
 
 - **1.6.1**

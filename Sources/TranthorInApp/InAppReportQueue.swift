@@ -7,25 +7,19 @@ struct InAppReportQueue {
     static let maximum = 500
     static let maximumAge = 7.0 * 86_400
     static let batchSize = 100
-    /// How long to wait while the events route is not there yet.
-    static let missingRouteWait = 300.0
 
     enum Disposition: Equatable {
         /// Accepted, or refused for good: the batch is finished with.
         case remove
         /// Try again after a backoff.
         case retry
-        /// Keep it and ask again much later.
-        case keep
     }
 
-    /// What becomes of a batch, by the server's answer: remove it on 2xx and on any 4xx except 408, 425 and 429; retry
-    /// those and 5xx. One exception: a 404 that is not `in_app_disabled` means the server does not take reports yet, so
-    /// they are kept.
-    static func disposition(status: Int, code: String?) -> Disposition {
+    /// What becomes of a batch, by the server's status: remove it on 2xx and on any 4xx except 408, 425 and 429; retry
+    /// those and 5xx. A 404 is a 4xx like the others, with `in_app_disabled` or without.
+    static func disposition(status: Int) -> Disposition {
         switch status {
         case 200..<300: .remove
-        case 404 where code != "in_app_disabled": .keep
         case 408, 425, 429: .retry
         case 400..<500: .remove
         default: .retry

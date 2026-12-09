@@ -15,7 +15,7 @@ final class InAppImageLoader: Sendable {
     private static let cache = Cache()
 
     init(allowedHosts: [String]?, configuration: URLSessionConfiguration = .ephemeral) {
-        self.allowedHosts = allowedHosts?.map { $0.lowercased() }
+        self.allowedHosts = allowedHosts
         self.configuration = configuration
         configuration.timeoutIntervalForRequest = 10
         configuration.timeoutIntervalForResource = 20
@@ -23,8 +23,7 @@ final class InAppImageLoader: Sendable {
     }
 
     private func permits(_ url: URL) -> Bool {
-        guard url.scheme?.lowercased() == "https", let host = url.host?.lowercased() else { return false }
-        return allowedHosts.map { $0.contains(host) } ?? true
+        InAppLinks.isImage(url.absoluteString, allowedHosts: allowedHosts)
     }
 
     func image(_ url: URL) async -> UIImage? {

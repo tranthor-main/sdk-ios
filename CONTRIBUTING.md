@@ -30,6 +30,8 @@ python3 scripts/test-mint-identity-token.py   # the local identity-token script
 
 The renderer's reference images are in `Tests/InAppUITests/__Snapshots__`, made on the iPhone 17 / iOS 27.0 simulator the scripts select. After a deliberate change to how something looks, delete the images it changes and run `TRANTHOR_RECORD_SNAPSHOTS=1 scripts/test-inapp-simulator.sh` (that run fails on purpose), look at every new image, then run again without the variable. CI does not run them.
 
+`TestSupport/project.yml` is the XcodeGen spec of the simulator test project (the `Conformance` and `InApp` schemes). Its `ConformanceTests` target names each source file of `Tests/ConformanceTests`, so a file added there is added to that list too, or the simulator run does not build; the `InAppTests` target takes the two in-app test folders whole. Xcode projects are generated and never committed.
+
 The shared conformance suite's `in-app-*` scenarios run in the conformance test; the rest of the in-app rules are covered by `Tests/TranthorInAppTests`.
 
 ## Conformance suite

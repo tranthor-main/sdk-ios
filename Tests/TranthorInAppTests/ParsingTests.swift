@@ -105,4 +105,16 @@ final class LinkTests: XCTestCase {
             XCTAssertFalse(InAppLinks.canOpen(url, allowedPrefixes: allowed), url)
         }
     }
+
+    func testTheImageRuleIsHttpsWithAHostAndNoUserFromAnAllowedHost() {
+        XCTAssertTrue(InAppLinks.isImage("https://cdn.example.com/a.png", allowedHosts: nil))
+        XCTAssertTrue(InAppLinks.isImage("HTTPS://CDN.example.com/a.png", allowedHosts: ["cdn.example.com"]))
+        XCTAssertTrue(InAppLinks.isImage("https://cdn.example.com/a.png", allowedHosts: ["CDN.example.com"]))
+        for url in ["http://cdn.example.com/a.png", "file:///a.png", "https:///a.png", "https://user@cdn.example.com/a.png",
+                    "https://cdn.example.com@evil.com/a.png", "https://cdn.example.com/a b.png", "shop://a.png"] {
+            XCTAssertFalse(InAppLinks.isImage(url, allowedHosts: nil), url)
+        }
+        XCTAssertFalse(InAppLinks.isImage("https://evil.com/a.png", allowedHosts: ["cdn.example.com"]))
+        XCTAssertFalse(InAppLinks.isImage("https://evil.com/a.png", allowedHosts: []))
+    }
 }

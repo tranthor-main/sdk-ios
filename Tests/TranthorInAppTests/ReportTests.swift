@@ -65,29 +65,27 @@ final class ReportTests: InAppTestCase {
         XCTAssertEqual(laterCards, ["c1"])
     }
 
-    /// A server without the events route answers a plain 404: the reports are kept.
-    func testKeepsTheReportsWhileTheEventsRouteAnswers404() async throws {
+    /// A plain 404 is a 4xx like any other: the batch is dropped, not kept for a server that may take it later.
+    func testRemovesTheBatchOnAPlain404AndSendsTheNextOneWithoutWaiting() async throws {
         let h = harness()
         h.api.answer("events", answer(404))
         try await h.start(manual)
         await h.inApp.report("m1", .shown)
         await h.advance(1)
         var pending = await h.inApp.pendingReportCount
-        XCTAssertEqual(pending, 1)
-        await h.advance(298)
-        XCTAssertEqual(h.api.eventRequests.count, 1, "Not hammered while it is missing")
-        try await h.relaunch(manual)
-        pending = await h.inApp.pendingReportCount
-        XCTAssertEqual(pending, 1)
+        XCTAssertEqual(pending, 0)
+        XCTAssertEqual(h.api.eventRequests.count, 1)
         h.api.answer("events", .reply(InAppResponse(status: 200)))
-        await h.advance(2)
+        await h.inApp.report("m2", .shown)
+        await h.advance(1)
         pending = await h.inApp.pendingReportCount
         XCTAssertEqual(pending, 0)
-        XCTAssertEqual(events(h.api.eventRequests.last).first?["eventId"], "event-1")
+        XCTAssertEqual(h.api.eventRequests.count, 2, "No wait after a 404")
+        XCTAssertEqual(events(h.api.eventRequests.last).map { $0["itemId"]?.string }, ["m2"], "The dropped report is not sent again")
     }
 
     func testRemovesTheBatchOn200AndOnA4xxThatWillNotChange() async throws {
-        for status in [200, 400, 401, 403, 413] {
+        for status in [200, 400, 401, 403, 404, 410, 413] {
             let h = harness()
             h.api.answer("events", answer(status))
             try await h.start(manual)

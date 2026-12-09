@@ -178,6 +178,19 @@ final class DisplayTests: InAppTestCase {
         XCTAssertEqual(lines(h), ["m1 clicked"])
     }
 
+    func testAButtonThatOnlyClosesIsNotPassedToOnAction() async throws {
+        let h = harness()
+        h.api.answer("feed", feed([rawItem("m1")]))
+        let seen = Actions()
+        try await h.start(InAppConfiguration(onAction: { action, _ in seen.all.append(action); return .notHandled }))
+        let shown = try XCTUnwrap(h.presenter.current)
+        await shown.events.tapped(shown.item.content.buttons[1])
+        await h.advance(2)
+        XCTAssertEqual(seen.all, [])
+        XCTAssertEqual(h.opened, [])
+        XCTAssertEqual(lines(h), ["m1 dismissed secondary close_button"])
+    }
+
     @MainActor final class Actions { var all: [InAppAction] = [] }
 
     func testATapOnSomethingWithNoActionIsNotAClick() async throws {

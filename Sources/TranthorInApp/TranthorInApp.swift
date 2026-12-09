@@ -158,7 +158,7 @@ public actor TranthorInApp {
     }
 
     /// The messages not yet shown, after reading the feed if it has not been read in the last five seconds. In manual
-    /// mode, draw these and call ``report(_:_:buttonId:reason:)``.
+    /// mode, draw these and call ``reportShown(_:)``, ``tap(_:button:)`` and ``dismiss(_:reason:)``.
     public func fetchMessages() async -> [InAppItem] {
         await refreshIfStale()
         return live(.message)
@@ -188,7 +188,7 @@ public actor TranthorInApp {
 
     /// Records what happened to an item. It takes effect on ``snapshot`` at once and is queued on disk until the
     /// server has it. Each type counts once per item.
-    public func report(_ itemId: String, _ type: InAppReportType, buttonId: String? = nil,
+    func report(_ itemId: String, _ type: InAppReportType, buttonId: String? = nil,
                        reason: InAppDismissReason? = nil) async {
         await syncIdentity()
         record(itemId, type, buttonId: buttonId, reason: reason)
@@ -204,7 +204,8 @@ public actor TranthorInApp {
     }
 
     /// A tap on an item, or on one of its buttons: reports it, then asks `onAction`, then opens the link if it is
-    /// under an allowed prefix. The ready-made views call this.
+    /// under an allowed prefix. A button that only closes is reported dismissed, and `onAction` is not asked. The
+    /// ready-made views call this.
     public func tap(_ item: InAppItem, button: InAppButton? = nil) async {
         await syncIdentity()
         await performTap(item, button: button)
@@ -538,9 +539,10 @@ public actor TranthorInApp {
             state.marks[oldest] = nil
         }
         cache = state
-        files.save(cache)
+        // Queued before the item is marked done: a process killed between the two repeats a report, never loses one.
         queue.add(InAppReport(customer: customer, eventId: uuid(), itemId: itemId, type: type.rawValue, at: now,
                               buttonId: buttonId, reason: reason?.rawValue), now: now)
+        files.save(cache)
         changed()
         // A tap may open a link that leaves the app, so a click does not wait to be batched.
         scheduleFlush(after: type == .clicked ? 0 : Self.reportDelay)
@@ -589,15 +591,13 @@ public actor TranthorInApp {
             // Once shut down, a newer client may own the file: leave it alone. The server ignores a repeat.
             guard !stopped else { return }
             guard let response = sent.response, !sent.tokenUnavailable else { held.append(customer); continue }
-            switch InAppReportQueue.disposition(status: response.status, code: response.code) {
+            switch InAppReportQueue.disposition(status: response.status) {
             case .remove:
                 reportFailures = 0
                 queue.remove(batch)
                 continue
             case .retry:
                 reportBackOff(retryAfter: response.retryAfter)
-            case .keep:
-                reportWait = clock.now().addingTimeInterval(InAppReportQueue.missingRouteWait)
             }
             break
         }
@@ -702,9 +702,9 @@ public actor TranthorInApp {
             record(item.id, report.type, buttonId: report.buttonId, reason: report.reason)
         }
         let action = button?.action ?? item.content.tapAction.map(InAppAction.url)
-        guard let action else { return }
+        // A button that only closes has been reported dismissed: there is nothing for the app to do.
+        guard let action, case .url(let link) = action else { return }
         if let onAction = configuration.onAction, await onAction(action, item) == .handled { return }
-        guard case .url(let link) = action else { return }
         if InAppLinks.canOpen(link, allowedPrefixes: configuration.allowedLinkPrefixes), let url = URL(string: link) {
             await opener(url)
         } else if warnedLinks.insert(item.id).inserted {

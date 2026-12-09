@@ -20,8 +20,6 @@ public struct InAppItem: Sendable, Equatable, Identifiable {
     public let pinned: Bool
     /// Whether the card was marked read, here or on the server.
     public internal(set) var read: Bool
-    /// The server's state, such as `pending` or `shown`.
-    public let state: String
     /// When it was sent.
     public let createdAt: Date
     /// After this it is not shown, even from the cache.
@@ -101,19 +99,30 @@ public struct InAppContent: Sendable, Equatable {
 /// The brand tokens of an item. A token the server did not send, or sent unreadably, is nil.
 public struct InAppTheme: Sendable, Equatable {
     /// `#RGB` or `#RRGGBB`.
-    public var background: String?
+    public let background: String?
     /// `#RGB` or `#RRGGBB`.
-    public var text: String?
+    public let text: String?
     /// `#RGB` or `#RRGGBB`.
-    public var buttonBackground: String?
+    public let buttonBackground: String?
     /// `#RGB` or `#RRGGBB`.
-    public var buttonText: String?
+    public let buttonText: String?
     /// `#RGB` or `#RRGGBB`.
-    public var secondaryButtonText: String?
+    public let secondaryButtonText: String?
     /// Points, 0 to 48.
-    public var cornerRadius: Double?
+    public let cornerRadius: Double?
     /// Used only when the app has registered a font of this name.
-    public var fontFamily: String?
+    public let fontFamily: String?
+
+    init(background: String? = nil, text: String? = nil, buttonBackground: String? = nil, buttonText: String? = nil,
+         secondaryButtonText: String? = nil, cornerRadius: Double? = nil, fontFamily: String? = nil) {
+        self.background = background
+        self.text = text
+        self.buttonBackground = buttonBackground
+        self.buttonText = buttonText
+        self.secondaryButtonText = secondaryButtonText
+        self.cornerRadius = cornerRadius
+        self.fontFamily = fontFamily
+    }
 }
 
 extension InAppItem {
@@ -129,7 +138,6 @@ extension InAppItem {
             id: id, kind: kind, format: value["format"]?.string.flatMap(Format.init),
             priority: abs(priority) < 1_000_000 ? Int(priority) : 0,
             pinned: value["pinned"]?.bool == true, read: value["read"]?.bool == true,
-            state: text(value["state"]) ?? "pending",
             createdAt: value["createdAt"]?.string.flatMap(parseDate) ?? .distantPast, expiresAt: expiresAt,
             content: InAppContent.parse(value["content"], imageHosts: imageHosts), theme: InAppTheme.parse(value["theme"]))
     }
@@ -155,8 +163,8 @@ extension InAppContent {
             return InAppButton(id: id, label: label, action: .url(url))
         }
         var image: InAppImage?
-        if let raw = value?["image"], let link = raw["url"]?.string, InAppLinks.isSafe(link),
-           link.lowercased().hasPrefix("https://"), let url = URL(string: link) {
+        if let raw = value?["image"], let link = raw["url"]?.string, InAppLinks.isImage(link, allowedHosts: nil),
+           let url = URL(string: link) {
             image = InAppImage(url: url, alt: text(raw["alt"]) ?? "",
                                placement: raw["placement"]?.string == "behind" ? .behind : .above, allowedHosts: imageHosts)
         }
@@ -188,15 +196,14 @@ extension InAppTheme {
                   color.range(of: "^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})\\z", options: .regularExpression) != nil else { return nil }
             return color
         }
-        var theme = InAppTheme()
-        theme.background = color("background")
-        theme.text = color("text")
-        theme.buttonBackground = color("buttonBackground")
-        theme.buttonText = color("buttonText")
-        theme.secondaryButtonText = color("secondaryButtonText")
-        if let radius = value?["cornerRadius"]?.number, radius.isFinite, radius >= 0 { theme.cornerRadius = min(radius, 48) }
+        var cornerRadius: Double?
+        if let radius = value?["cornerRadius"]?.number, radius.isFinite, radius >= 0 { cornerRadius = min(radius, 48) }
+        var fontFamily: String?
         if let font = value?["fontFamily"]?.string,
-           font.range(of: "^[A-Za-z0-9_ .'-]{1,100}\\z", options: .regularExpression) != nil { theme.fontFamily = font }
-        return theme
+           font.range(of: "^[A-Za-z0-9_ .'-]{1,100}\\z", options: .regularExpression) != nil { fontFamily = font }
+        return InAppTheme(
+            background: color("background"), text: color("text"), buttonBackground: color("buttonBackground"),
+            buttonText: color("buttonText"), secondaryButtonText: color("secondaryButtonText"),
+            cornerRadius: cornerRadius, fontFamily: fontFamily)
     }
 }

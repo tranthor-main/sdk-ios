@@ -18,7 +18,8 @@ public struct InAppConfiguration: Sendable {
     public var pollIntervalSeconds: Double
     /// Return false to leave a message pending; it is offered again after the next fetch.
     public var shouldShow: (@MainActor @Sendable (InAppItem) -> Bool)?
-    /// Called first for every tap. Return `.handled` when your app did what the tap asks.
+    /// Called first for every tap that goes somewhere: a button with a link, or an item with a tap link. Return
+    /// `.handled` when your app did what the tap asks. A button that only closes is not passed here.
     public var onAction: (@MainActor @Sendable (InAppAction, InAppItem) -> InAppActionResult)?
     /// Links the SDK may open itself when `onAction` is nil or answers `.notHandled`, such as `shop://` or
     /// `https://shop.example.com/`. Empty by default, so nothing opens until you list it.
@@ -43,7 +44,7 @@ public struct InAppConfiguration: Sendable {
 }
 
 /// What happened to an item.
-public enum InAppReportType: String, Sendable, CaseIterable { case shown, clicked, dismissed, read }
+public enum InAppReportType: String, Sendable { case shown, clicked, dismissed, read }
 
 /// How an item was closed without a click.
 public enum InAppDismissReason: String, Sendable {
