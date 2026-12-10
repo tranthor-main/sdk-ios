@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.4.0-beta.0] - 2026-12-10
+
 ### Added
 
 - `TranthorInApp`: in-app messages (modal, banner, full screen) and content cards for the SDK's current customer, signed in or an anonymous visitor, with an on-disk feed cache and report queue, and manual mode. A signed-in customer's feed needs an identity token, from `Configuration.identityTokenProvider` or `identify(userId:identityToken:)`; without one nothing is requested. Feed and report requests both carry `platform`. See [docs/in-app.md](docs/in-app.md).
