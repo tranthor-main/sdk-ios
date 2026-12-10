@@ -316,6 +316,31 @@ final class ReportTests: InAppTestCase {
         XCTAssertEqual(messages, ["m2"], "m1 is still marked shown; what the locked launch recorded was only in memory")
     }
 
+    func testAnOptOutFollowedAtOnceByAnOptInStillWipesTheFeedMarksAndReports() async throws {
+        let h = harness()
+        h.api.answer("feed", feed([rawCard("c1"), rawItem("m1")]))
+        h.api.answer("events", .offline)
+        try await h.start(manual)
+        await h.inApp.report("m1", .shown)
+        let before = await h.inApp.pendingReportCount
+        let cardsBefore = await h.cardIds
+        XCTAssertEqual(before, 1)
+        XCTAssertEqual(cardsBefore, ["c1"])
+        // The new feed request waits, so only what the wipe left can be seen.
+        h.api.hold()
+        try await h.sdk.optOutThenOptInInOneStep()
+        await h.settle()
+        let pending = await h.inApp.pendingReportCount
+        let cards = await h.cardIds, messages = await h.messageIds
+        XCTAssertEqual(pending, 0)
+        XCTAssertEqual(cards, [])
+        XCTAssertEqual(messages, [])
+        let state = try String(contentsOf: h.inAppFile("inapp-state.json"), encoding: .utf8)
+        XCTAssertFalse(state.contains("c1"), "the held feed is gone from disk")
+        XCTAssertFalse(state.contains("m1"), "the done-marks are gone from disk")
+        h.api.release()
+    }
+
     func testOptingOutDiscardsWaitingReportsAndRecordsNone() async throws {
         let h = harness()
         h.api.answer("events", .offline)
@@ -326,5 +351,14 @@ final class ReportTests: InAppTestCase {
         await h.settle()
         let pending = await h.inApp.pendingReportCount
         XCTAssertEqual(pending, 0)
+    }
+}
+
+extension TranthorSDK {
+    /// Both calls in one actor job, so nothing can read the identity between them: what an app that opts out and in
+    /// again straight away looks like to a listener that is a moment slow.
+    func optOutThenOptInInOneStep() async throws {
+        try await optOut()
+        try optIn()
     }
 }

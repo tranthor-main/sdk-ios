@@ -24,6 +24,8 @@ public actor TranthorInApp {
     private var foreground: Bool
     private var optedOut = false
     private var identityRevision = -1
+    /// Opt-outs the SDK had made when identity was last read; a rise means one happened, even if an opt-in followed.
+    private var optOutCount: Int?
     private var customer: InAppCustomer?
     /// Rises whenever the customer changes, so a late answer for the previous one is thrown away.
     private var generation = 0
@@ -280,19 +282,13 @@ public actor TranthorInApp {
     private func apply(_ identity: SDKIdentity) {
         guard identity.revision >= identityRevision else { return }
         identityRevision = identity.revision
-        if identity.optedOut {
-            guard !optedOut else { return }
-            optedOut = true
-            customer = nil
-            changeCustomer()
-            cache = nil
-            items = []
-            stateUnread = false
-            files.save(nil as InAppCachedState?)
-            queue.removeAll { _ in true }
-            cancelFetchTimers()
-            changed()
-            return
+        // An opt-out always wipes this customer's data, even when an opt-in came before this read saw it.
+        let optedOutSince = optOutCount.map { identity.optOutCount > $0 } ?? false
+        optOutCount = identity.optOutCount
+        if identity.optedOut || optedOutSince {
+            if !optedOut || optedOutSince { wipeForOptOut() }
+            optedOut = identity.optedOut
+            if identity.optedOut { return }
         }
         optedOut = false
         let next = InAppCustomer(userId: identity.userId, anonymousId: identity.anonymousId)
@@ -318,6 +314,19 @@ public actor TranthorInApp {
             saveState()
         }
         items = parse(cache?.items ?? [])
+        changed()
+    }
+
+    /// Opt-out: nothing is kept for the customer, in memory or on disk.
+    private func wipeForOptOut() {
+        customer = nil
+        changeCustomer()
+        cache = nil
+        items = []
+        stateUnread = false
+        files.save(nil as InAppCachedState?)
+        queue.removeAll { _ in true }
+        cancelFetchTimers()
         changed()
     }
 

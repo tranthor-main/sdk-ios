@@ -8,6 +8,8 @@ package struct SDKIdentity: Sendable, Equatable {
     package let revision: Int
     /// Rises each time `identify` is given an identity token.
     package let tokenRevision: Int
+    /// Rises each time an opt-out takes effect, so an opt-out already followed by an opt-in is still seen as one.
+    package let optOutCount: Int
 }
 
 /// What the in-app module listens for.
@@ -21,7 +23,7 @@ package enum SDKSignal: Sendable {
 extension TranthorSDK {
     package var identity: SDKIdentity {
         SDKIdentity(userId: state.userId, anonymousId: state.anonymousId, optedOut: state.optedOut, revision: identityRevision,
-                    tokenRevision: suppliedTokenRevision)
+                    tokenRevision: suppliedTokenRevision, optOutCount: optOutCount)
     }
     package nonisolated var apiHost: String { configuration.host }
     package nonisolated var apiWriteKey: String { configuration.writeKey }

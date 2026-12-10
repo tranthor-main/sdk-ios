@@ -66,6 +66,8 @@ public actor TranthorSDK {
     var signalListeners: [UUID: AsyncStream<SDKSignal>.Continuation] = [:]
     var identityRevision = 0
     var suppliedTokenRevision = 0
+    /// Opt-outs that took effect (not one made while already opted out), for the in-app module.
+    var optOutCount = 0
     #if canImport(UIKit)
     private var lifecycle: LifecycleObserver?
     #endif
@@ -386,7 +388,7 @@ public actor TranthorSDK {
     public func optOut() async throws {
         guard !stopped else { return }
         // The one exception to "opt-out discards everything": the server must stop pushing to this phone.
-        if !state.optedOut { state.pendingRemovals = optOutRemovals() }
+        if !state.optedOut { state.pendingRemovals = optOutRemovals(); optOutCount += 1 }
         sentInstallation = nil
         state.optedOut = true
         let discarded = queue.events.map(\.sequence)
