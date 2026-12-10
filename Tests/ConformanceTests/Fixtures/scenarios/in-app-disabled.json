@@ -1,0 +1,94 @@
+{
+  "id": "in-app-disabled",
+  "description": "404 in_app_disabled empties the cached feed and stops further requests.",
+  "capabilities": [
+    "in-app"
+  ],
+  "config": {
+    "writeKey": "Basic Zml4dHVyZS1rZXk6bm90LWEtc2VjcmV0"
+  },
+  "server": {
+    "responses": [],
+    "inApp": {
+      "feed": [
+        {
+          "status": 200,
+          "body": {
+            "etag": "e1",
+            "unchanged": false,
+            "pollAfterSeconds": 60,
+            "items": [
+              {
+                "v": 1,
+                "id": "c1",
+                "kind": "card",
+                "format": null,
+                "priority": 0,
+                "pinned": false,
+                "read": false,
+                "state": "pending",
+                "createdAt": "2026-01-01T09:00:00Z",
+                "expiresAt": "2099-01-01T00:00:00Z",
+                "content": {
+                  "title": "Offer",
+                  "body": "Ten percent off.",
+                  "buttons": [],
+                  "tapAction": {
+                    "type": "url",
+                    "url": "shop://offers"
+                  }
+                },
+                "theme": {}
+              }
+            ]
+          }
+        },
+        {
+          "status": 404,
+          "body": {
+            "code": "in_app_disabled"
+          }
+        }
+      ],
+      "events": []
+    }
+  },
+  "steps": [
+    {
+      "op": "inAppRefresh"
+    },
+    {
+      "op": "assertInApp",
+      "expect": {
+        "requests": [
+          {
+            "route": "feed"
+          }
+        ],
+        "cards": [
+          "c1"
+        ]
+      }
+    },
+    {
+      "op": "inAppRefresh"
+    },
+    {
+      "op": "inAppRefresh"
+    },
+    {
+      "op": "assertInApp",
+      "expect": {
+        "requests": [
+          {
+            "route": "feed"
+          },
+          {
+            "route": "feed"
+          }
+        ],
+        "cards": []
+      }
+    }
+  ]
+}

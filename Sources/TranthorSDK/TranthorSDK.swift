@@ -62,6 +62,13 @@ public actor TranthorSDK {
         var failure: DeliveryFailure?
     }
     var waiters: [Waiter] = []
+    /// The in-app module's listeners (see TranthorSDK+InApp).
+    var signalListeners: [UUID: AsyncStream<SDKSignal>.Continuation] = [:]
+    var identityRevision = 0
+    var suppliedTokenRevision = 0
+    /// Opt-outs that took effect (not one made while already opted out), for the in-app module. Kept on disk too, so
+    /// an opt-out and opt-in made before the module starts are still seen as one.
+    var optOutCount = 0
     #if canImport(UIKit)
     private var lifecycle: LifecycleObserver?
     #endif
@@ -79,7 +86,7 @@ public actor TranthorSDK {
          storeRemove: @escaping @Sendable (URL) throws -> Void = { try FileManager.default.removeItem(at: $0) },
          now: @escaping @Sendable () -> Double = { Date().timeIntervalSince1970 * 1000 }) async throws {
         let acquired = try await NamespaceRegistry.shared.acquire(directory: configuration.storageDirectory, namespace: configuration.storageNamespace)
-        let loaded: (JSONStore, StoredState, EventQueue, [[String: JSONValue]], Set<UInt64>)
+        let loaded: (JSONStore, StoredState, EventQueue, [[String: JSONValue]], Set<UInt64>, Int)
         do {
             loaded = try await Task.detached {
                 var store = try JSONStore(directory: configuration.storageDirectory, namespace: configuration.storageNamespace, write: storeWrite, move: storeMove, removeFile: storeRemove)
@@ -101,7 +108,7 @@ public actor TranthorSDK {
                 try store.saveConsent(restored.optedOut)
                 try store.save(restored.state)
                 let undeleted = store.remove((discarded + removed).map(\.sequence))
-                return (store, restored.state, restored.queue, removed.map(\.event), Set(undeleted))
+                return (store, restored.state, restored.queue, removed.map(\.event), Set(undeleted), store.loadOptOutCount())
             }.value
         } catch {
             await NamespaceRegistry.shared.release(acquired)
@@ -122,6 +129,7 @@ public actor TranthorSDK {
         lifecycle = await LifecycleObserver(sdk: self)
         #endif
         pendingDeletion = loaded.4
+        optOutCount = loaded.5
         // Numbering never restarts below the marker: an empty queue is numbered from 1 when it is loaded, which would put
         // new events before the point from which the current user is worked out.
         if queue.nextSequence < state.userEpochSequence { queue.nextSequence = state.userEpochSequence }
@@ -223,6 +231,8 @@ public actor TranthorSDK {
             // Only once the event is stored: a failed write leaves the hold, and its retry, as they were.
             if endsHold { endHold(); beginCycle() }
         } catch { state.userId = previousUserId; state.anonymousId = previousAnonymousId; state.identityTokens = previousTokens; state.identityTokenSupplied = previousSupplied; throw error }
+        if user != nil, identityToken?.isEmpty == false { suppliedTokenRevision += 1 }
+        identityDidChange()
     }
     /// Queues an event with a name and optional properties. Ignored while opted out.
     public func track(event: String, userId: String? = nil, anonymousId: String? = nil,
@@ -373,13 +383,20 @@ public actor TranthorSDK {
             state.identityTokens = previousTokens; observedUser = previousObserved; state.userEpochSequence = previousEpoch
             throw error
         }
+        identityDidChange()
     }
     /// Stops collection and discards queued events. Persists across launches until `optIn()`. A registered push
     /// token is still removed from the server.
     public func optOut() async throws {
         guard !stopped else { return }
         // The one exception to "opt-out discards everything": the server must stop pushing to this phone.
-        if !state.optedOut { state.pendingRemovals = optOutRemovals() }
+        if !state.optedOut {
+            state.pendingRemovals = optOutRemovals()
+            optOutCount += 1
+            // Before the consent write, so an opt-out that is durable is always counted. A failure only costs the
+            // module that starts after a restart its chance to notice: the live count above still reaches a running one.
+            do { try store.saveOptOutCount(optOutCount) } catch { Self.logger.error("The opt-out count could not be saved") }
+        }
         sentInstallation = nil
         state.optedOut = true
         let discarded = queue.events.map(\.sequence)
@@ -394,6 +411,7 @@ public actor TranthorSDK {
         pause.reset()
         let pending = cycle
         pending?.cancel(); backoff?.cancel()
+        identityDidChange()
         // Consent must be durable before any queue/identity state can reopen it.
         let saveResult = Result { try store.saveConsent(true); try store.save(state) }
         // After the consent write: if the app dies before this, the next start sees the opt-out and deletes them.
@@ -410,6 +428,7 @@ public actor TranthorSDK {
         if state.optedOut { try store.removeAll(); pendingDeletion = [] }
         try store.saveConsent(false)
         state.optedOut = false
+        identityDidChange()
         try store.save(state)
         // Opt-out discarded the queue and cleared the fingerprint, so a signed-in customer's Installation
         // registers again. A held token waits for identify().
@@ -461,6 +480,7 @@ public actor TranthorSDK {
         transport.shutdown()
         emitDropped()
         persistDeliveryState()
+        endSignals()
         #if canImport(UIKit)
         await lifecycle?.dispose(); lifecycle = nil
         #endif

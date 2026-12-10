@@ -29,16 +29,17 @@ final class ConformanceTests: XCTestCase {
             try require(ids.insert(id).inserted, "Duplicate scenario ID")
         }
         #if canImport(UIKit)
-        let capabilities = ["core", "transport", "persistence", "lifecycle", "consent", "identity-link", "durable-queue", "identity-token", "app-id"]
+        let capabilities = ["core", "transport", "persistence", "lifecycle", "consent", "identity-link", "durable-queue", "identity-token", "app-id", "in-app"]
         let lifecycle: J = "os-hook"
         #else
-        let capabilities = ["core", "transport", "persistence", "consent", "identity-link", "durable-queue", "identity-token", "app-id"]
+        let capabilities = ["core", "transport", "persistence", "consent", "identity-link", "durable-queue", "identity-token", "app-id", "in-app"]
         let lifecycle: J = .null
         #endif
         let name = "TranthorSDK Swift XCTest"
+        let platform = "ios"
         let knownFailures: [KnownFailure] = []
         let declaration = Declaration(name: name, capabilities: capabilities, suiteVersion: version,
-                                      lifecycleSource: lifecycle.string, knownFailures: knownFailures)
+                                      lifecycleSource: lifecycle.string, knownFailures: knownFailures, platform: platform)
         try declaration.validate(scenarios: scenarios, version: version)
         var passed = 0, failed = 0, skipped = 0, xfailed = 0
         let filter = ProcessInfo.processInfo.environment["CONFORMANCE_SCENARIO"]
@@ -50,7 +51,7 @@ final class ConformanceTests: XCTestCase {
                 try emitLine(["id": .string(id), "result": "skip", "reason": .string(reason)])
                 continue
             }
-            let runner = ScenarioRunner(host: host, scenario: scenario, linking: capabilities.contains("identity-link"))
+            let runner = ScenarioRunner(host: host, scenario: scenario, linking: capabilities.contains("identity-link"), platform: platform)
             do {
                 try await runner.run()
                 if knownFailures.contains(where: { $0.id == id }) {
@@ -70,7 +71,7 @@ final class ConformanceTests: XCTestCase {
                 }
             }
         }
-        try emitLine(["adapter": .string(name), "capabilities": .array(capabilities.map(J.string)), "suiteVersion": .string(version),
+        try emitLine(["adapter": .string(name), "platform": .string(platform), "capabilities": .array(capabilities.map(J.string)), "suiteVersion": .string(version),
                       "knownFailures": .array(knownFailures.map { .string($0.id) }), "validated": .number(Double(scenarios.count)),
                       "passed": .number(Double(passed)), "failed": .number(Double(failed)), "skipped": .number(Double(skipped)),
                       "xfailed": .number(Double(xfailed)), "lifecycleSource": lifecycle])

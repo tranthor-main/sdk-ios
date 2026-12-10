@@ -72,26 +72,26 @@ test("a token that expired less than the 120 s tolerance ago still verifies", as
   assert.equal((await post(BATCH_PATH, { batch: [item("user-1")], identityTokens: [await mint("user-1", -60)] })).status, 204);
 });
 
-test("only the first 10 tokens are considered; extra tokens and users are not a 400", async (t) => {
+test("only the first 50 tokens are considered; extra tokens and users are not a 400", async (t) => {
   const { post, mint, required } = await setup(t);
   await required();
-  const users = Array.from({ length: 11 }, (_, index) => `user-${index + 1}`);
+  const users = Array.from({ length: 51 }, (_, index) => `user-${index + 1}`);
   const identityTokens = await Promise.all(users.map((user) => mint(user)));
   const response = await post(BATCH_PATH, { batch: users.map((user) => item(user)), identityTokens });
   assert.equal(response.status, 403);
-  assert.deepEqual((await response.json()).userIds, ["user-11"]);
-  assert.equal((await post(BATCH_PATH, { batch: users.slice(0, 10).map((user) => item(user)), identityTokens })).status, 204);
-  // 50 junk tokens in front: nothing rejects because of the count or the length.
+  assert.deepEqual((await response.json()).userIds, ["user-51"]);
+  assert.equal((await post(BATCH_PATH, { batch: users.slice(0, 50).map((user) => item(user)), identityTokens })).status, 204);
+  // 50 junk tokens in front (they fill every slot): nothing rejects because of the count or the length.
   const junk = Array.from({ length: 50 }, () => "x".repeat(5000));
   const noisy = await post(BATCH_PATH, { batch: [item("user-1")], identityTokens: [...junk, identityTokens[0]] });
   assert.equal(noisy.status, 403);
   assert.equal((await noisy.json()).code, "identity_not_verified");
 });
 
-test("the header token comes before the body tokens when counting toward 10", async (t) => {
+test("the header token comes before the body tokens when counting toward 50", async (t) => {
   const { post, mint, required } = await setup(t);
   await required();
-  const others = await Promise.all(Array.from({ length: 10 }, (_, index) => mint(`other-${index}`)));
+  const others = await Promise.all(Array.from({ length: 50 }, (_, index) => mint(`other-${index}`)));
   const headerToken = await mint("user-1");
   assert.equal((await post(BATCH_PATH, { batch: [item("user-1")], identityTokens: others }, { "x-tranthor-identity-token": headerToken })).status, 204);
   assert.equal((await post(BATCH_PATH, { batch: [item("user-1")], identityTokens: [...others, headerToken] })).status, 403);

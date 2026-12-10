@@ -36,6 +36,7 @@ targets:
       - ../Tests/ConformanceTests/Schema.swift
       - ../Tests/ConformanceTests/Declaration.swift
       - ../Tests/ConformanceTests/IdentityScript.swift
+      - ../Tests/ConformanceTests/InAppAdapter.swift
       - ../Tests/ConformanceTests/LifecycleNotificationTests.swift
       - path: ../Tests/ConformanceTests/Fixtures
         type: folder
@@ -45,12 +46,42 @@ targets:
         weak: true
       - target: ConformanceHost
       - package: TranthorSDK
+        product: TranthorSDK
+      - package: TranthorSDK
+        product: TranthorInApp
     settings:
       base:
         IPHONEOS_DEPLOYMENT_TARGET: '17.0'
         PRODUCT_BUNDLE_IDENTIFIER: com.tranthor.conformance.tests
         GENERATE_INFOPLIST_FILE: YES
+  InAppTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - ../Tests/TranthorInAppTests
+      - path: ../Tests/InAppUITests
+        excludes: ['__Snapshots__']
+    dependencies:
+      - sdk: AppIntents.framework
+        weak: true
+      - target: ConformanceHost
+      - package: TranthorSDK
+        product: TranthorSDK
+      - package: TranthorSDK
+        product: TranthorInApp
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.tranthor.inapp.tests
+        GENERATE_INFOPLIST_FILE: YES
 schemes:
+  InApp:
+    build:
+      targets:
+        ConformanceHost: all
+        InAppTests: [test]
+    test:
+      targets: [InAppTests]
+      gatherCoverageData: false
   Conformance:
     build:
       targets:

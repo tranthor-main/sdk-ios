@@ -137,4 +137,62 @@ final class RunnerValidationTests: XCTestCase {
         try Declaration(name: "test", capabilities: ["core"], suiteVersion: "1", lifecycleSource: nil, knownFailures: [failure])
             .validate(scenarios: [superseded], version: "1")
     }
+    func testInAppNeedsAPlatformAndItsCapabilityInTheScenario() throws {
+        let declaration = { (platform: String?) in
+            Declaration(name: "x", capabilities: ["core", "in-app"], suiteVersion: "1.7.0", lifecycleSource: nil, knownFailures: [], platform: platform)
+        }
+        try declaration("ios").validate(scenarios: [], version: "1.7.0")
+        XCTAssertThrowsError(try declaration(nil).validate(scenarios: [], version: "1.7.0"))
+        XCTAssertThrowsError(try declaration("watch").validate(scenarios: [], version: "1.7.0"))
+        func scenario(capabilities: [J] = ["in-app"], server: J = ["inApp": ["feed": [], "events": []]], steps: [J] = [["op": "inAppRefresh"], ["op": "assertInApp", "expect": ["requests": []]]]) -> J {
+            ["capabilities": .array(capabilities), "server": server, "config": ["inApp": [:]], "steps": .array(steps)]
+        }
+        try validateReferences(scenario())
+        XCTAssertThrowsError(try validateReferences(scenario(capabilities: [])))
+        XCTAssertThrowsError(try validateReferences(scenario(server: [:])))
+        XCTAssertThrowsError(try validateReferences(scenario(steps: [["op": "assertInApp", "expect": ["requests": [["route": "feed", "identityToken": "t9"]]]]])))
+    }
+    func testEveryInAppRequestIsCheckedForPlatformIdentityAndReports() throws {
+        let events: J = [["eventId": "e1", "itemId": "m1", "type": "shown", "at": "2026-12-09T10:00:00.000Z"]]
+        func request(_ body: J, token: Bool = false) -> J {
+            ["index": 0, "route": "events", "method": "POST", "path": "/api/public/apps/in-app/events",
+             "headers": token ? ["authorization": "key", "content-type": "application/json", "x-tranthor-identity-token": "a.b.c"]
+                              : ["authorization": "key", "content-type": "application/json"], "body": body]
+        }
+        func check(_ request: J) throws {
+            var sent: [String: SentReport] = [:]
+            try checkInAppRequest(request, writeKey: "key", platform: "ios", tokens: ["t1": "a.b.c"], sent: &sent)
+        }
+        try check(request(["anonymousId": "a", "platform": "ios", "events": events]))
+        XCTAssertThrowsError(try check(request(["anonymousId": "a", "events": events])), "platform missing")
+        XCTAssertThrowsError(try check(request(["anonymousId": "a", "platform": "android", "events": events])))
+        XCTAssertThrowsError(try check(request(["userId": "u", "platform": "ios", "events": events])), "a known customer needs a token")
+        XCTAssertThrowsError(try check(request(["anonymousId": "a", "platform": "ios", "events": events], token: true)), "a visitor sends none")
+        XCTAssertThrowsError(try check(request(["anonymousId": "a", "platform": "ios", "events": events, "pushPermission": "granted"])))
+        XCTAssertThrowsError(try check(request(["anonymousId": "a", "platform": "ios", "events": [["eventId": "e1", "itemId": "m1", "type": "shown", "at": "yesterday"]]])))
+        XCTAssertThrowsError(try check(request(["anonymousId": "a", "platform": "ios", "events": []])))
+        XCTAssertThrowsError(try check(request(["userId": "u", "anonymousId": "a", "platform": "ios", "events": events], token: true)))
+        var sent: [String: SentReport] = [:]
+        let first = request(["anonymousId": "a", "platform": "ios", "events": events])
+        try checkInAppRequest(first, writeKey: "key", platform: "ios", tokens: [:], sent: &sent)
+        try checkInAppRequest(first, writeKey: "key", platform: "ios", tokens: [:], sent: &sent)
+        let changed = request(["anonymousId": "a", "platform": "ios", "events": [["eventId": "e2", "itemId": "m1", "type": "shown", "at": "2026-12-09T10:00:00.000Z"]]])
+        XCTAssertThrowsError(try checkInAppRequest(changed, writeKey: "key", platform: "ios", tokens: [:], sent: &sent), "a repeat is the same report")
+        XCTAssertTrue(isISO8601("2026-12-09T10:00:00Z"))
+        XCTAssertTrue(isISO8601("2026-12-09T10:00:00.123Z"))
+        XCTAssertFalse(isISO8601("2026-12-09 10:00:00"))
+    }
+    /// The mock server and the protocol document sit in `conformance/`; the scenarios and the schema sit with the
+    /// tests. Both name one suite version.
+    func testTheSuiteVersionIsTheSameInConformanceAndInTheFixtures() throws {
+        #if SWIFT_PACKAGE
+        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        let read = { (path: String) in try String(contentsOf: root.appendingPathComponent(path), encoding: .utf8).trimmingCharacters(in: .whitespacesAndNewlines) }
+        let version = try read("conformance/VERSION")
+        XCTAssertFalse(version.isEmpty)
+        XCTAssertEqual(try read("Tests/ConformanceTests/Fixtures/VERSION"), version)
+        #else
+        throw XCTSkip("The repository's conformance folder is not in the simulator bundle")
+        #endif
+    }
 }

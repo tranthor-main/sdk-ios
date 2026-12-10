@@ -10,13 +10,17 @@ struct TranthorExampleApp: App {
     @UIApplicationDelegateAdaptor(ExampleAppDelegate.self) private var appDelegate
     @StateObject private var model = ExampleModel()
     @StateObject private var push = ExamplePushModel.shared
-    var body: some Scene { WindowGroup { ExampleView(model: model, push: push).task { model.attachPush(push); await model.start() } } }
+    @StateObject private var inApp = ExampleInAppModel()
+    var body: some Scene { WindowGroup { ExampleView(model: model, push: push, inApp: inApp).task { model.attachPush(push); await model.start() } } }
 }
 
 struct ExampleView: View {
     @ObservedObject var model: ExampleModel
     @ObservedObject var push: ExamplePushModel
+    @ObservedObject var inApp: ExampleInAppModel
     @State private var showLog = false
+    @State private var showInApp = false
+    @State private var openedInAppAtLaunch = false
     var body: some View {
         NavigationView {
             Form {
@@ -101,6 +105,18 @@ struct ExampleView: View {
                     Text(push.lastObservation).accessibilityIdentifier("pushLastObservation")
                 }
             }.navigationTitle("Tranthor Example")
+                .background(NavigationLink(isActive: $showInApp) {
+                    ExampleInAppView(model: inApp, cardsAtLaunch: ProcessInfo.processInfo.environment["TRANTHOR_INAPP_SHOW"] == "cards")
+                } label: { EmptyView() }.hidden())
+                .toolbar {
+                    ToolbarItem(placement: .navigationBarTrailing) {
+                        Button("In-app") { inApp.useKey(model.writeKey); showInApp = true }.accessibilityIdentifier("openInApp")
+                    }
+                }
+                .onAppear {
+                    // Once, at launch: coming back to this screen later must not push the in-app screen again.
+                    if inApp.connectsAtLaunch, inApp.inApp == nil, !openedInAppAtLaunch { openedInAppAtLaunch = true; showInApp = true }
+                }
                 .sheet(isPresented: $showLog) {
                     NavigationView {
                         ScrollView { Text(model.lines.joined(separator: "\n")).font(.system(.caption, design: .monospaced)).frame(maxWidth: .infinity, alignment: .leading).padding().textSelection(.enabled) }

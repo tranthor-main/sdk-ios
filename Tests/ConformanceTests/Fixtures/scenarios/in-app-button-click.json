@@ -1,0 +1,105 @@
+{
+  "id": "in-app-button-click",
+  "description": "A button that goes somewhere is a click carrying its button id, and opens the link the app allows.",
+  "capabilities": [
+    "in-app"
+  ],
+  "config": {
+    "writeKey": "Basic Zml4dHVyZS1rZXk6bm90LWEtc2VjcmV0",
+    "inApp": {
+      "allowedLinkPrefixes": [
+        "shop://"
+      ]
+    }
+  },
+  "server": {
+    "responses": [],
+    "inApp": {
+      "feed": [
+        {
+          "status": 200,
+          "body": {
+            "etag": "e1",
+            "unchanged": false,
+            "pollAfterSeconds": 60,
+            "items": [
+              {
+                "v": 1,
+                "id": "m1",
+                "kind": "message",
+                "format": "modal",
+                "priority": 0,
+                "pinned": false,
+                "read": false,
+                "state": "pending",
+                "createdAt": "2026-01-01T09:00:00Z",
+                "expiresAt": "2099-01-01T00:00:00Z",
+                "content": {
+                  "title": "Welcome",
+                  "body": "Your first order ships free.",
+                  "buttons": [
+                    {
+                      "id": "primary",
+                      "label": "Shop now",
+                      "action": {
+                        "type": "url",
+                        "url": "shop://sale"
+                      }
+                    },
+                    {
+                      "id": "secondary",
+                      "label": "Not now",
+                      "action": {
+                        "type": "dismiss"
+                      }
+                    }
+                  ],
+                  "tapAction": null
+                },
+                "theme": {}
+              }
+            ]
+          }
+        }
+      ],
+      "events": []
+    }
+  },
+  "steps": [
+    {
+      "op": "inAppRefresh"
+    },
+    {
+      "op": "inAppTap",
+      "itemId": "m1",
+      "buttonId": "primary"
+    },
+    {
+      "op": "inAppFlush"
+    },
+    {
+      "op": "assertInApp",
+      "expect": {
+        "requests": [
+          {
+            "route": "feed"
+          },
+          {
+            "route": "events",
+            "events": [
+              {
+                "itemId": "m1",
+                "type": "clicked",
+                "buttonId": "primary"
+              }
+            ]
+          }
+        ],
+        "messages": [],
+        "opened": [
+          "shop://sale"
+        ]
+      }
+    }
+  ]
+}

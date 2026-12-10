@@ -23,6 +23,7 @@ or add the URL in Xcode under Package Dependencies. Then add the products you us
 | `TranthorSDK` | Events: identify, track, page, screen. |
 | `TranthorPush` | Registers the device for push and reports opens and dismissals. Needs `TranthorSDK`. |
 | `TranthorPushService` | For a Notification Service Extension: remote images and the badge +1. |
+| `TranthorInApp` | In-app messages and content cards. Needs `TranthorSDK`. |
 
 ## Quick start
 
@@ -69,7 +70,7 @@ try await sdk.identify(userId: "u_42", identityToken: tokenFromSignIn)   // opti
 ```
 
 - **Where the token goes.** `identify(userId:identityToken:)` keeps the token for that user. Tokens are sent in the request body beside the events (one per user in the request), never inside an event, and a token is only ever sent for its own user.
-- **Renewal.** Before a request that holds the current user's events, a token with less than 60 seconds left (or none) is renewed through `identityTokenProvider`. The provider is given 20 seconds. Whatever it does, the request is then sent with the tokens the SDK has: the server decides. A provider that throws or returns `nil` never delays delivery; one that hangs delays a request by at most the timeout, once, and is then not called for 60 seconds. A token keeps being sent for a short time after it has expired, so a signed-out user's queued events still go out.
+- **Renewal.** Before a request that holds the current user's events, a token with less than 60 seconds left (or none) is renewed through `identityTokenProvider`. The provider is given 20 seconds. Whatever it does, the request is then sent with the tokens the SDK has: the server decides. A provider that throws or returns `nil` never delays delivery; one that hangs delays a request by at most the timeout, once, and is then not called for 60 seconds. A token keeps being sent for a short time after it has expired, so a signed-out user's queued events still go out. `TranthorInApp` asks the same provider, with the same wait, before it reads the feed or sends reports.
 - **When the server refuses a token**, the SDK renews through the provider and sends the same batch again, once. A previous user's events (someone who signed out) are removed and reported once through `onError` (message `identity not verified`); the current user's events are never dropped. If no token can be had, or the new one is refused too, the batch stays on the device, in order, and is tried again after 60 seconds (or at once by `flush()`). Each such attempt calls `onNotice` with kind `identity-refused` and the server's `reason`. The reasons `lifetime`, `malformed`, `audience`, `workspace`, `unknown_key` and `signature` mean the code that signs your tokens is wrong; renewing cannot fix them (the list of reasons is open). A refused write key is a configuration error: that batch is dropped and reported as before. A push `Installation Removed` (sign-out or opt-out) is the exception: it is never dropped for lack of a token, because the phone would keep receiving push. The provider is asked for that user's token once; if that does not help, the removal stays queued, is reported through `onNotice` on each failed attempt (it carries no push token), not through `onError` because nothing was given up, and is tried again after 60 seconds and at the next launch, until it is delivered or the same user signs in again, which registers the phone anew.
 - **When the server cannot read its identity settings**, the batch is kept and tried again after the delay the server asks for (30 seconds if it names none, at most 5 minutes), without using up retries. This holds for every app, whether or not it uses identity tokens, because it is a server outage and never a reason to drop events. `onNotice` gets `identity-unavailable`.
 - **Other users are not stuck behind a held batch, within limits.** When a batch is held for the current user's token, the events of other users and anonymous events *in that batch* are sent first. Events queued *behind* the held batch wait for it, because the queue keeps its order: they are sent when the hold ends (after 60 seconds, or at once on `flush()`, on a new token for the user, or when a different user identifies), and while a batch is held the queue keeps at most 1,000 events: the oldest events that can go are dropped (ordinary events before a push registration or removal) and reported through `onError` with `attempts` 0.
@@ -116,6 +117,10 @@ When the app goes to the background, queued events are sent in a background task
 ## Push notifications
 
 `TranthorPush` and `TranthorPushService` are optional. See [docs/push.md](docs/push.md). If your workspace requires verified identity, register push only after the customer has signed in and been identified.
+
+## In-app messages and content cards
+
+`TranthorInApp` is optional: modals, banners and full screens that appear by themselves, and a SwiftUI list of content cards. See [docs/in-app.md](docs/in-app.md).
 
 ## Current limits
 

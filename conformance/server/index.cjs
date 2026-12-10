@@ -2,6 +2,8 @@ const http = require("node:http");
 const { MODES, mintToken, judge } = require("./identity.cjs");
 
 const BATCH_PATH = "/api/public/apps/batch";
+const IN_APP_PATH = "/api/public/apps/in-app/";
+const IN_APP_ROUTES = ["feed", "events"];
 const MAX_BODY_BYTES = 1024 * 1024;
 
 function validScript(script) {
@@ -35,16 +37,68 @@ function readJson(request) {
   });
 }
 
+const isRecord = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
+
+// A scenario file cannot hold "five seconds from now": `expiresInMs` becomes `expiresAt` as the feed is served.
+// Anything else in `items`, a malformed item included, is served as scripted.
+function resolveExpiry(body) {
+  if (!Array.isArray(body?.items)) return body;
+  return {
+    ...body,
+    items: body.items.map((item) => {
+      if (!isRecord(item) || item.expiresInMs === undefined) return item;
+      const { expiresInMs, ...rest } = item;
+      return { ...rest, expiresAt: new Date(Date.now() + expiresInMs).toISOString() };
+    }),
+  };
+}
+
+// Refused when the script is posted, not when the feed is asked for, where it would look like the server's refusal.
+const validExpiry = (script) => script.every((entry) => !Array.isArray(entry.body?.items) ||
+  entry.body.items.every((item) => !isRecord(item) || item.expiresInMs === undefined || Number.isFinite(item.expiresInMs)));
+
+// What an in-app route answers once its script is spent: a feed that changes nothing, and reports all taken. Like the
+// server, it accepts `pushPermission` and does nothing with it.
+const inAppDefault = (route, body) => ({
+  status: 200,
+  body: route === "feed" ? { unchanged: true, items: [], pollAfterSeconds: 60 }
+    : { accepted: Array.isArray(body?.events) ? body.events.length : 0, ignored: 0 },
+});
+
 function createMockServer() {
   let requests = [];
   let script = [];
   let cursor = 0;
   let generation = 0;
   let identityMode = "off";
+  const emptyInApp = () => ({ requests: [], script: { feed: [], events: [] }, cursor: { feed: 0, events: 0 } });
+  let inApp = emptyInApp();
   const delayed = new Map();
   const json = (response, status, body) => {
     response.writeHead(status, { "Content-Type": "application/json" });
     response.end(JSON.stringify(body));
+  };
+  const send = (request, response, entry, extraHeaders = {}) => {
+    const respond = () => {
+      try {
+        if (entry.drop) return request.socket.destroy();
+        response.writeHead(entry.status, {
+          ...extraHeaders,
+          ...(entry.retryAfter === undefined ? {} : { "Retry-After": entry.retryAfter }),
+          ...(entry.location === undefined ? {} : { Location: entry.location }),
+          ...(entry.body === undefined ? {} : { "Content-Type": "application/json" }),
+        });
+        // `resolve` runs as the answer is written, after any delay.
+        response.end(entry.body === undefined ? undefined : JSON.stringify(entry.resolve ? entry.resolve(entry.body) : entry.body));
+      } catch {
+        // Also contain errors from delayed callbacks, outside the request handler.
+        response.destroy();
+      }
+    };
+    if (entry.delayMs) {
+      const timer = setTimeout(() => { delayed.delete(timer); respond(); }, entry.delayMs);
+      delayed.set(timer, response);
+    } else respond();
   };
   const server = http.createServer(async (request, response) => {
     const receivedAtMs = Date.now();
@@ -69,7 +123,20 @@ function createMockServer() {
         script = [];
         cursor = 0;
         identityMode = "off";
+        inApp = emptyInApp();
         return json(response, 200, { ok: true });
+      }
+      if (request.method === "POST" && path === "/control/in-app/script") {
+        const body = await readJson(request);
+        if (!body || Object.keys(body).sort().join() !== "events,feed" || !IN_APP_ROUTES.every((route) => validScript(body[route])) || !validExpiry(body.feed)) {
+          return json(response, 400, { error: "Expected { feed: [script entries], events: [script entries] }; an item's expiresInMs is a finite number" });
+        }
+        inApp.script = body;
+        inApp.cursor = { feed: 0, events: 0 };
+        return json(response, 200, { ok: true });
+      }
+      if (request.method === "GET" && path === "/control/in-app/requests") {
+        return json(response, 200, { requests: inApp.requests });
       }
       if (request.method === "POST" && path === "/control/identity") {
         const body = await readJson(request);
@@ -101,6 +168,20 @@ function createMockServer() {
       if (request.method === "GET" && path === "/control/requests") {
         return json(response, 200, { requests });
       }
+      const inAppRoute = IN_APP_ROUTES.find((route) => path === `${IN_APP_PATH}${route}`);
+      if (request.method === "POST" && inAppRoute) {
+        const scripted = inApp.script[inAppRoute][inApp.cursor[inAppRoute]++];
+        const record = { index: inApp.requests.length, receivedAtMs, route: inAppRoute, method: request.method, path, headers: request.headers, body: null };
+        inApp.requests.push(record);
+        try { record.body = await readJson(request); }
+        catch (error) {
+          record.parseError = error.message;
+          return json(response, 400, { error: error.message });
+        }
+        if (requestGeneration !== generation) return response.destroy();
+        const entry = scripted ?? inAppDefault(inAppRoute, record.body);
+        return send(request, response, { ...entry, resolve: resolveExpiry });
+      }
       if (request.method === "POST" && path === BATCH_PATH) {
         // Reserve script order at arrival, even if another body finishes reading first. A malformed or oversize
         // body still consumes its entry; only the server's own identity verdict gives its entry back (below).
@@ -130,25 +211,7 @@ function createMockServer() {
           if (index === cursor - 1 || (index === -1 && cursor > script.length)) cursor--;
           return json(response, verdict.status, verdict.body);
         }
-        const respond = () => {
-          try {
-            if (entry.drop) return request.socket.destroy();
-            response.writeHead(entry.status, {
-              ...extraHeaders,
-              ...(entry.retryAfter === undefined ? {} : { "Retry-After": entry.retryAfter }),
-              ...(entry.location === undefined ? {} : { Location: entry.location }),
-              ...(entry.body === undefined ? {} : { "Content-Type": "application/json" }),
-            });
-            response.end(entry.body === undefined ? undefined : JSON.stringify(entry.body));
-          } catch {
-            // Also contain errors from delayed callbacks, outside the request handler.
-            response.destroy();
-          }
-        };
-        if (entry.delayMs) {
-          const timer = setTimeout(() => { delayed.delete(timer); respond(); }, entry.delayMs);
-          delayed.set(timer, response);
-        } else respond();
+        send(request, response, entry, extraHeaders);
         return;
       }
       json(response, 404, { error: "Unknown route" });

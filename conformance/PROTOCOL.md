@@ -311,7 +311,9 @@ timers and transport and removes per-scenario storage after the final assertion.
 
 Declare a nonempty string `name`, `capabilities` using only the names below,
 `suiteVersion` matching the pinned suite VERSION,
-and `knownFailures` before running. The optional `lifecycleSource` field is
+and `knownFailures` before running. An adapter declaring `in-app` also declares
+`platform` (`"ios"`, `"android"` or `"web"`); without one of these the suite MUST fail to load.
+The optional `lifecycleSource` field is
 `"os-hook"` or `"public-method"`; adapters declaring `lifecycle` MUST supply it.
 The runner MUST report it in the summary. `knownFailures` is a versioned
 per-adapter list of `{id, reason, tracking}` entries (scenario ID, nonempty reason, issue/reference).
@@ -333,7 +335,7 @@ skip. A known failure for a scenario that `unless` skips MUST fail suite loading
 CI must fail on schema errors or any failure. Emit one JSON line per scenario
 with `{id, result: "pass"|"fail"|"skip"|"xfail", reason?}` and a final summary containing
 `adapter`, `capabilities`, `suiteVersion`, `knownFailures`, `validated`,
-`passed`, `failed`, `skipped`, `xfailed`, `lifecycleSource`; exit nonzero
+`passed`, `failed`, `skipped`, `xfailed`, `lifecycleSource`, and `platform` when one is declared; exit nonzero
 when failed > 0 or the suite cannot load. CI owners should require their intended
 capabilities so mobile checks cannot silently disappear through misdeclaration.
 
@@ -348,6 +350,7 @@ capabilities so mobile checks cannot silently disappear through misdeclaration.
 | `durable-queue` | An exhausted retryable batch is kept and retried later instead of discarded (suite 1.2.0). |
 | `identity-token` | Identity tokens: the provider, the per-user token cache, tokens sent with each batch, and the 403/503 rules (suite 1.3.0). |
 | `app-id` | The configured `appId` is sent as `x-tranthor-app-id` on every ingestion request (suite 1.3.0). |
+| `in-app` | The in-app client: feed requests, the tap rule, link rules, expiry, reports and their queue (suite 1.7.0). See [In-app](#in-app-in-app). |
 
 Storage medium is an implementation choice; retention and retry recovery follow
 the normative restart rules above. Process-death testing remains out of scope.
@@ -437,7 +440,7 @@ that survives reinstall.
 3. **A broken provider never delays delivery** means exactly this: a provider that throws or returns nothing never
    delays a send; a provider that hangs delays a send by at most the 20 s timeout, once, and is then not called
    again for 60 s. **Provider failure** (an error, a timeout or no token) starts that 60 s backoff.
-4. **At most 10 users per request, when identity is in use.** The server considers at most 10 tokens per request.
+4. **At most 10 users per request, when identity is in use.** The server considers at most 50 tokens per request (header token first), and still refuses a 51st distinct user in one request; the SDK's own cut stays at 10, which is always valid.
    When identity is in use (a provider is configured, or an identity token has ever been passed to `identify` in this install; in memory only for the web), a batch takes the longest prefix of the queue that holds
    at most 10 distinct `userId` values (and at most the batch size); the next batch takes the following events, in
    queue order. An SDK that never uses identity tokens keeps its batching exactly as before. An SDK that persists state
@@ -534,6 +537,44 @@ keep a short-lived process alive on platforms that have that concept (for Node, 
 A held batch is the one place where this suite keeps a batch without `durable-queue`: only for the identity cases
 above. Any other 503, and any other 403, follows the status rules in [Ingestion and queue behavior](#ingestion-and-queue-behavior).
 
+## In-app (`in-app`)
+
+Added in suite 1.7.0. Spec: in-app messages and content cards, 1.2, 5.3, 5.5 and 8. The scenarios are `in-app-*`; every one requires `in-app`, and the ones that sign a customer in also require `identity-token` (and `app-id` for the header one). An adapter declaring `in-app` also declares `platform`: `"ios"`, `"android"` or `"web"`.
+
+**The adapter** drives the SDK's own in-app client through its public API (a native adapter may use the internal test hooks of the in-app module for the transport host, the link opener, the presenter and the foreground state, as the SDK's own tests do; it never replaces the SDK's decisions). It starts as an **anonymous visitor** with the SDK's own anonymous id, **not in the foreground**: nothing is fetched or sent by itself, so request counts do not depend on a platform's lifecycle. `emit` with `identify` signs the customer in (with the scenario's `identityToken`, if any). A scenario with `config.inApp.foreground` starts in the foreground instead, and relies on the SDK's own fetching and report timers.
+
+| Step | Adapter action |
+| --- | --- |
+| `inAppRefresh` | Read the feed from the server now (`refresh`, `fetchFeed`). A result that is not a success is not a failure of the step. |
+| `inAppReport` | Call the SDK's report method for `itemId` with `type` and the optional `buttonId` and `reason`. |
+| `inAppTap` | Tap the item, or its button `buttonId`, as a ready-made view does. A button the item does not hold does nothing. |
+| `inAppFlush` | Send the queued reports now, unless the SDK was told to wait. |
+| `assertInApp` | Poll the recorded in-app requests, observe, then check `expect` (below). |
+
+`config.inApp`: `allowedLinkPrefixes`, `onAction` (`"handled"` or `"notHandled"`: the app's handler answers that to every tap), `foreground`, and `display.minimumIntervalSeconds` (the SDK draws its messages itself, through a scripted presenter that reports each message shown and closes it at once).
+
+`server.inApp.feed` and `.events` are scripted like `server.responses`, one entry per request to that route, in arrival order. When a script is spent a feed answers `200 { unchanged: true, items: [], pollAfterSeconds: 60 }`, so an extra fetch never empties a list, and events answers `200 { accepted, ignored: 0 }`. In a feed answer an item may carry `expiresInMs` instead of `expiresAt`: the mock resolves it as it writes the answer, after any `delayMs`. It must be a finite number, or the script is refused with 400; an item that is not an object is served as scripted.
+
+`expect` of `assertInApp`:
+
+- `requests`: the exact list of in-app requests, each `{ route, body?, headers?, identityToken?, events? }`. `body` is a recursive subset; `identityToken` names the ref whose token the `x-tranthor-identity-token` header must carry; `events` is the exact list of reports in the body, each compared on `itemId`, `type`, `buttonId` and `reason` (absent means absent). `unordered` accepts the requests in any order.
+- `messages`, `cards`: the ids the SDK serves now, in order; `unreadCount`; `opened`: the links it opened itself, in order; `displayed` and `displayGapMinMs`: what the presenter drew and the least time between two; `providerCalls`.
+
+The runner also checks on **every** in-app request: `POST` to `/api/public/apps/in-app/{feed,events}`, the write key in `Authorization`, a JSON body naming exactly one of `userId` and `anonymousId`, `platform` equal to the declaration, an identity token header if and only if `userId` is named, no token in the body, and no `pushPermission` anywhere. On `events` it checks 1 to 100 reports, each with an `eventId` and an ISO 8601 `at`; a report sent again (same item and type) must carry the same `eventId` and `at`, and distinct reports distinct `eventId`s.
+
+What the scenarios fix:
+
+1. **Feed** (spec 5.3, 8.2): the request names the formats the SDK can draw and the actions it can perform (`url`, `dismiss`; never `request_push_permission`), sends the etag of the last answer, and an unchanged answer keeps what was served. Messages keep the served order; cards are pinned first, then newest. A signed-in customer's request carries a token, from `identify` or the provider; without one **nothing is sent** (feed or reports) until one is supplied. `401 identity_token_expired` asks the provider once and sends the request again. `404 in_app_disabled` empties the list and stops requests; `429` holds the next fetch for `Retry-After`.
+2. **Delivered is the server's**: a fetch is its own proof, so the SDK never reports it. `shown`, `clicked`, `dismissed` and `read` are the SDK's. A shown message is consumed; a card stays until dismissed or expired.
+3. **The tap rule** (spec 1.2), in one place: a button whose action only closes (`dismiss`, "Not now") is reported `dismissed` with its `buttonId` and reason `close_button`, never `clicked`. A tap that goes somewhere (a button with a link, or a card with a tap link) is `clicked`, with the `buttonId` when a button was tapped. A tapped card is also `read`. A tap on something with no action reports nothing, except that a card is read. A clicked item that is closed later gets its `dismissed` report after the click; the click is not repeated or taken back, and the server keeps the item clicked.
+4. **Links** (spec 8.2): a tap calls the app's handler first; if it handles the tap the SDK only reports. Otherwise a `url` action opens only if it starts with an allowed prefix (default: none). A prefix that is only a host does not allow another host that starts with it. `http:`, `javascript:` and `data:` never open, whatever the app allows. A refused link is still reported.
+5. **Expiry** (spec 1.4): an item past `expiresAt` is never served, even from the cache, and one that expires while the app runs leaves the list without another fetch.
+6. **Reports** (spec 5.5, 8.2): sent in one batch of up to 100, each with `platform`. A 2xx, or a 4xx other than 408, 425 and 429, finishes the batch; 408, 425, 429 and 5xx keep it, wait `Retry-After` and send it again unchanged. A 404 is such a 4xx whatever its body says: a plain one, without `in_app_disabled`, drops the batch too (`in-app-reports-not-found`).
+7. **One at a time**: in the foreground the SDK fetches by itself, draws one message at a time, waits `minimumIntervalSeconds` after each closes, and sends the reports without being asked.
+8. **`pushPermission`** belongs to push primers (spec v2). The server accepts it and records nothing, and so does the mock. This version of the SDKs never sends it and never offers `request_push_permission`; a button with an action they cannot perform is left out and the rest of the item is kept (`in-app-push-permission-ignored`).
+
+Out of scope for 1.7.0, tested by each SDK's own tests: when a fetch starts (after identify, in the foreground, every minute, after a track), the on-disk feed cache and report queue across a restart, image loading, placements.
+
 ## Mock server and HTTP control API
 
 Node 22 or newer is used by CI and the reference runner (built-in fetch). The
@@ -557,10 +598,13 @@ suite run; concurrent runners need separate instances.
 | `GET /control/requests` | 200 `{ "requests": [...] }`; arrival-ordered snapshot of ingestion requests only. |
 | `POST /control/identity` with `{ "mode": "off" \| "monitor" \| "required" }` | 200. Sets the identity mode for ingestion; reset returns it to `off`. Unknown modes return 400. |
 | `POST /control/identity/token` with `{ sub, ttlSeconds, valid? }` | 200 `{ "token": "<jwt>" }`: an HS256 JWT for `sub` with `exp` = now + `ttlSeconds` and a unique `jti`, signed with the published fixture secret (or an unknown one when `valid` is false). |
+| `POST /control/in-app/script` with `{ "feed": [...], "events": [...] }` | 200. Replaces the in-app scripts and their cursors (suite 1.7.0). Entries are as for `/control/script`. Reset clears them. |
+| `GET /control/in-app/requests` | 200 `{ "requests": [...] }`: the in-app requests, each with `index`, `route` (`feed` or `events`), `receivedAtMs`, `method`, `path`, `headers` and `body`. Ingestion requests are not in it. |
+| `POST /api/public/apps/in-app/feed`, `POST /api/public/apps/in-app/events` | Record the request and consume an entry of that route's script. After the script: see [In-app](#in-app-in-app). The mock does not check tokens or schemas of these routes. |
 | `POST /api/public/apps/batch` | Reads JSON, records it and consumes a script entry. Scripted empty-body status or socket drop; exhausted script returns 204. Invalid JSON/oversize body returns 400 and still consumes one entry. |
 
 Identity modes (suite 1.3.0). The mock reads the `x-tranthor-identity-token` header and the body field
-`identityTokens`, considers at most 10 tokens (header first, then the body list in order) and never answers 400 for their
+`identityTokens`, considers at most 50 tokens (header first, then the body list in order) and never answers 400 for their
 count or length. An `identityTokens` that is not an array of strings is a 400 without a code in every mode. In `required`
 mode a request with any item whose `userId` has no valid token for that user fails with `403`
 `{ message, code: "identity_not_verified", reason, userIds }` (`reason` is the first failure: `missing`, `signature`,
@@ -658,6 +702,13 @@ separate ports via CONFORMANCE_PORT or separate hosts.
 
 ## Suite changelog
 
+- **1.7.0**
+  - Adds the optional `in-app` capability, the adapter field `platform`, the scenario fields `server.inApp` and `config.inApp`, the steps `inAppRefresh`, `inAppReport`, `inAppTap`, `inAppFlush` and `assertInApp`, and the mock routes `/control/in-app/script`, `/control/in-app/requests`, `/api/public/apps/in-app/feed` and `/api/public/apps/in-app/events`.
+  - Adds twenty-one scenarios, `in-app-*` (see [In-app](#in-app-in-app)).
+  - For adapters that don't declare `in-app`, every earlier scenario keeps its meaning.
+
+- **1.6.1**
+  - Wording and a mock limit only: the server now considers at most 50 identity tokens per request (header token first; a 51st distinct user is still refused), and the mock matches. The SDK's cut at 10 distinct users per request is unchanged and stays valid. No scenario or schema change.
 - **1.6.0**
   - Scenario expectations tightened and one scenario's event corrected, from review of the native SDKs: `identity-token-403-renews-and-retries` observes 500 ms (retry exactly once); `identity-token-503-unavailable-is-held-not-dropped` lower bound 985 ms; `identity-token-provider-timeout` upper bound 800 ms; `identity-token-removal-refused-twice-stays-queued` uses `properties.token` and checks the hold delays; `identity-token-token-supplied-once-is-held-after-refusal` also checks a later event and no provider call; `identity-token-write-key-403s-are-terminal` runs with identity in use.
   - Text: the 10-user cut follows "identity in use" (a provider, or a token ever passed to `identify`), not the cache; the removal guarantee covers identified removals only and says what the SDK can and cannot know about a silently dropped anonymous one; failed removals are notices, never errors; the token limits and the 64 KB event drop are documented.

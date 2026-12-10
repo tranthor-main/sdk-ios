@@ -1,0 +1,192 @@
+{
+  "id": "in-app-reports",
+  "description": "The server records Delivered from the fetch, so the SDK sends nothing for it. Shown, read and dismissed go in one batch; a shown message is consumed, a shown card stays and a dismissed one leaves.",
+  "capabilities": [
+    "in-app"
+  ],
+  "config": {
+    "writeKey": "Basic Zml4dHVyZS1rZXk6bm90LWEtc2VjcmV0"
+  },
+  "server": {
+    "responses": [],
+    "inApp": {
+      "feed": [
+        {
+          "status": 200,
+          "body": {
+            "etag": "e1",
+            "unchanged": false,
+            "pollAfterSeconds": 60,
+            "items": [
+              {
+                "v": 1,
+                "id": "m1",
+                "kind": "message",
+                "format": "modal",
+                "priority": 0,
+                "pinned": false,
+                "read": false,
+                "state": "pending",
+                "createdAt": "2026-01-01T09:00:00Z",
+                "expiresAt": "2099-01-01T00:00:00Z",
+                "content": {
+                  "title": "Welcome",
+                  "body": "Your first order ships free.",
+                  "buttons": [
+                    {
+                      "id": "primary",
+                      "label": "Shop now",
+                      "action": {
+                        "type": "url",
+                        "url": "shop://sale"
+                      }
+                    },
+                    {
+                      "id": "secondary",
+                      "label": "Not now",
+                      "action": {
+                        "type": "dismiss"
+                      }
+                    }
+                  ],
+                  "tapAction": null
+                },
+                "theme": {}
+              },
+              {
+                "v": 1,
+                "id": "c1",
+                "kind": "card",
+                "format": null,
+                "priority": 0,
+                "pinned": false,
+                "read": false,
+                "state": "pending",
+                "createdAt": "2026-01-01T09:00:00Z",
+                "expiresAt": "2099-01-01T00:00:00Z",
+                "content": {
+                  "title": "Offer",
+                  "body": "Ten percent off.",
+                  "buttons": [],
+                  "tapAction": {
+                    "type": "url",
+                    "url": "shop://offers"
+                  }
+                },
+                "theme": {}
+              },
+              {
+                "v": 1,
+                "id": "c2",
+                "kind": "card",
+                "format": null,
+                "priority": 0,
+                "pinned": false,
+                "read": false,
+                "state": "pending",
+                "createdAt": "2026-01-01T09:00:00Z",
+                "expiresAt": "2099-01-01T00:00:00Z",
+                "content": {
+                  "title": "Offer",
+                  "body": "Ten percent off.",
+                  "buttons": [],
+                  "tapAction": {
+                    "type": "url",
+                    "url": "shop://offers"
+                  }
+                },
+                "theme": {}
+              }
+            ]
+          }
+        }
+      ],
+      "events": []
+    }
+  },
+  "steps": [
+    {
+      "op": "inAppRefresh"
+    },
+    {
+      "op": "assertInApp",
+      "expect": {
+        "requests": [
+          {
+            "route": "feed"
+          }
+        ],
+        "messages": [
+          "m1"
+        ],
+        "cards": [
+          "c1",
+          "c2"
+        ],
+        "unreadCount": 2
+      },
+      "observeMs": 1300
+    },
+    {
+      "op": "inAppReport",
+      "itemId": "m1",
+      "type": "shown"
+    },
+    {
+      "op": "inAppReport",
+      "itemId": "c1",
+      "type": "shown"
+    },
+    {
+      "op": "inAppReport",
+      "itemId": "c1",
+      "type": "read"
+    },
+    {
+      "op": "inAppReport",
+      "itemId": "c2",
+      "type": "dismissed",
+      "reason": "swipe"
+    },
+    {
+      "op": "inAppFlush"
+    },
+    {
+      "op": "assertInApp",
+      "expect": {
+        "requests": [
+          {
+            "route": "feed"
+          },
+          {
+            "route": "events",
+            "events": [
+              {
+                "itemId": "m1",
+                "type": "shown"
+              },
+              {
+                "itemId": "c1",
+                "type": "shown"
+              },
+              {
+                "itemId": "c1",
+                "type": "read"
+              },
+              {
+                "itemId": "c2",
+                "type": "dismissed",
+                "reason": "swipe"
+              }
+            ]
+          }
+        ],
+        "messages": [],
+        "cards": [
+          "c1"
+        ],
+        "unreadCount": 0
+      }
+    }
+  ]
+}

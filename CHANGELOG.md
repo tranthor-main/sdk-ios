@@ -6,6 +6,13 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- `TranthorInApp`: in-app messages (modal, banner, full screen) and content cards for the SDK's current customer, signed in or an anonymous visitor, with an on-disk feed cache and report queue, and manual mode. A signed-in customer's feed needs an identity token, from `Configuration.identityTokenProvider` or `identify(userId:identityToken:)`; without one nothing is requested. Feed and report requests both carry `platform`. See [docs/in-app.md](docs/in-app.md).
+- `TranthorContentCardList` and `TranthorContentCardView` for SwiftUI.
+- An in-app screen in the example app, and `scripts/mint-identity-token.py` for local testing.
+- The conformance suite is now 1.7.0: the `in-app` capability and twenty-one `in-app-*` scenarios.
+
 ## [0.3.0] - 2026-11-27
 
 ### Added

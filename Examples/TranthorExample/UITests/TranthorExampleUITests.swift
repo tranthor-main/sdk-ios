@@ -20,6 +20,21 @@ final class TranthorExampleUITests: XCTestCase {
         XCTAssertEqual((response as? HTTPURLResponse)?.statusCode, 200)
     }
 
+    func testTheInAppButtonOpensTheInAppScreenAndSaysWhatIsMissing() {
+        let app = XCUIApplication()
+        app.launchArguments = ["--ui-testing"]
+        app.launch()
+        let open = app.buttons["openInApp"]
+        XCTAssertTrue(open.waitForExistence(timeout: 10))
+        open.tap()
+        XCTAssertTrue(app.textFields["inAppHost"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.secureTextFields["inAppWriteKey"].exists)
+        let connect = app.buttons["inAppConnect"]
+        XCTAssertTrue(connect.waitForExistence(timeout: 5))
+        connect.tap()
+        XCTAssertTrue(app.staticTexts["Enter the write key."].waitForExistence(timeout: 5))
+    }
+
     func testPushPreviewUsesRealNotificationDelegateAndTaggedIngestion() async throws {
         try await checkForegroundPreview(button: "pushPreview")
     }

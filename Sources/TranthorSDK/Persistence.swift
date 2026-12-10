@@ -107,6 +107,8 @@ private struct SalvagedFields: Decodable {
 struct JSONStore: Sendable {
     let url: URL
     let consentURL: URL
+    /// How many opt-outs took effect, for the in-app module. A file of its own: consent.json is read strictly.
+    let optOutsURL: URL
     let corruptURL: URL
     /// One file per queued event, named by its sequence number.
     let queueURL: URL
@@ -135,6 +137,7 @@ struct JSONStore: Sendable {
         try Self.protect(queueURL)
         url = folder.appendingPathComponent("state.json")
         consentURL = folder.appendingPathComponent("consent.json")
+        optOutsURL = folder.appendingPathComponent("optouts.json")
         corruptURL = folder.appendingPathComponent("state.corrupt.json")
         ownsVerifiedFile = !FileManager.default.fileExists(atPath: url.path)
         writeData = write
@@ -300,6 +303,19 @@ struct JSONStore: Sendable {
     /// Consent is deliberately separate: routine queue/identity saves cannot reopen consent.
     func saveConsent(_ optedOut: Bool) throws {
         try writeData(JSONEncoder().encode(Consent(optedOut: optedOut)), consentURL)
+    }
+    /// The opt-outs made so far. A missing, unreadable or damaged file counts as none: it never stops the SDK.
+    func loadOptOutCount() -> Int {
+        guard let data = try? read(optOutsURL), let file = try? JSONDecoder().decode(OptOuts.self, from: data),
+              file.version == 1, file.count >= 0 else { return 0 }
+        return file.count
+    }
+    func saveOptOutCount(_ count: Int) throws {
+        try writeData(JSONEncoder().encode(OptOuts(version: 1, count: count)), optOutsURL)
+    }
+    private struct OptOuts: Codable {
+        let version: Int
+        let count: Int
     }
     private struct Consent: Codable {
         let version: Int

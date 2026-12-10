@@ -1,0 +1,236 @@
+{
+  "id": "in-app-feed-fetch",
+  "description": "A visitor's feed request names the visitor, what the SDK can draw and its platform, with no token. Messages keep the served order; cards are pinned first, then newest.",
+  "capabilities": [
+    "in-app"
+  ],
+  "config": {
+    "writeKey": "Basic Zml4dHVyZS1rZXk6bm90LWEtc2VjcmV0"
+  },
+  "server": {
+    "responses": [],
+    "inApp": {
+      "feed": [
+        {
+          "status": 200,
+          "body": {
+            "etag": "e1",
+            "unchanged": false,
+            "pollAfterSeconds": 60,
+            "items": [
+              {
+                "v": 1,
+                "id": "m1",
+                "kind": "message",
+                "format": "modal",
+                "priority": 5,
+                "pinned": false,
+                "read": false,
+                "state": "pending",
+                "createdAt": "2026-01-01T09:00:00Z",
+                "expiresAt": "2099-01-01T00:00:00Z",
+                "content": {
+                  "title": "Welcome",
+                  "body": "Your first order ships free.",
+                  "buttons": [
+                    {
+                      "id": "primary",
+                      "label": "Shop now",
+                      "action": {
+                        "type": "url",
+                        "url": "shop://sale"
+                      }
+                    },
+                    {
+                      "id": "secondary",
+                      "label": "Not now",
+                      "action": {
+                        "type": "dismiss"
+                      }
+                    }
+                  ],
+                  "tapAction": null
+                },
+                "theme": {}
+              },
+              {
+                "v": 1,
+                "id": "m2",
+                "kind": "message",
+                "format": "modal",
+                "priority": 0,
+                "pinned": false,
+                "read": false,
+                "state": "pending",
+                "createdAt": "2026-01-01T09:00:00Z",
+                "expiresAt": "2099-01-01T00:00:00Z",
+                "content": {
+                  "title": "Welcome",
+                  "body": "Your first order ships free.",
+                  "buttons": [
+                    {
+                      "id": "primary",
+                      "label": "Shop now",
+                      "action": {
+                        "type": "url",
+                        "url": "shop://sale"
+                      }
+                    },
+                    {
+                      "id": "secondary",
+                      "label": "Not now",
+                      "action": {
+                        "type": "dismiss"
+                      }
+                    }
+                  ],
+                  "tapAction": null
+                },
+                "theme": {}
+              },
+              {
+                "v": 1,
+                "id": "m3",
+                "kind": "message",
+                "format": "modal",
+                "priority": 9,
+                "pinned": false,
+                "read": false,
+                "state": "pending",
+                "createdAt": "2026-01-01T09:00:00Z",
+                "expiresAt": "2099-01-01T00:00:00Z",
+                "content": {
+                  "title": "Welcome",
+                  "body": "Your first order ships free.",
+                  "buttons": [
+                    {
+                      "id": "primary",
+                      "label": "Shop now",
+                      "action": {
+                        "type": "url",
+                        "url": "shop://sale"
+                      }
+                    },
+                    {
+                      "id": "secondary",
+                      "label": "Not now",
+                      "action": {
+                        "type": "dismiss"
+                      }
+                    }
+                  ],
+                  "tapAction": null
+                },
+                "theme": {}
+              },
+              {
+                "v": 1,
+                "id": "c-old",
+                "kind": "card",
+                "format": null,
+                "priority": 0,
+                "pinned": false,
+                "read": false,
+                "state": "pending",
+                "createdAt": "2026-01-01T09:00:00Z",
+                "expiresAt": "2099-01-01T00:00:00Z",
+                "content": {
+                  "title": "Offer",
+                  "body": "Ten percent off.",
+                  "buttons": [],
+                  "tapAction": {
+                    "type": "url",
+                    "url": "shop://offers"
+                  }
+                },
+                "theme": {}
+              },
+              {
+                "v": 1,
+                "id": "c-new",
+                "kind": "card",
+                "format": null,
+                "priority": 0,
+                "pinned": false,
+                "read": false,
+                "state": "pending",
+                "createdAt": "2026-01-03T09:00:00Z",
+                "expiresAt": "2099-01-01T00:00:00Z",
+                "content": {
+                  "title": "Offer",
+                  "body": "Ten percent off.",
+                  "buttons": [],
+                  "tapAction": {
+                    "type": "url",
+                    "url": "shop://offers"
+                  }
+                },
+                "theme": {}
+              },
+              {
+                "v": 1,
+                "id": "c-pinned",
+                "kind": "card",
+                "format": null,
+                "priority": 0,
+                "pinned": true,
+                "read": false,
+                "state": "pending",
+                "createdAt": "2025-12-01T09:00:00Z",
+                "expiresAt": "2099-01-01T00:00:00Z",
+                "content": {
+                  "title": "Offer",
+                  "body": "Ten percent off.",
+                  "buttons": [],
+                  "tapAction": {
+                    "type": "url",
+                    "url": "shop://offers"
+                  }
+                },
+                "theme": {}
+              }
+            ]
+          }
+        }
+      ],
+      "events": []
+    }
+  },
+  "steps": [
+    {
+      "op": "inAppRefresh"
+    },
+    {
+      "op": "assertInApp",
+      "expect": {
+        "requests": [
+          {
+            "route": "feed",
+            "body": {
+              "formats": [
+                "modal",
+                "banner",
+                "fullscreen"
+              ],
+              "actions": [
+                "url",
+                "dismiss"
+              ]
+            }
+          }
+        ],
+        "messages": [
+          "m1",
+          "m2",
+          "m3"
+        ],
+        "cards": [
+          "c-pinned",
+          "c-new",
+          "c-old"
+        ],
+        "unreadCount": 3
+      }
+    }
+  ]
+}
