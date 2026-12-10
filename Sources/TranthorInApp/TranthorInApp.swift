@@ -24,7 +24,9 @@ public actor TranthorInApp {
     private var foreground: Bool
     private var optedOut = false
     private var identityRevision = -1
-    /// Opt-outs the SDK had made when identity was last read; a rise means one happened, even if an opt-in followed.
+    /// The SDK's opt-out count when identity was last read, or when the stored files were written. A different count
+    /// means an opt-out happened since, even if an opt-in followed. A count that went down (its file was lost) is
+    /// treated the same: wiping is the safe way to be wrong.
     private var optOutCount: Int?
     private var customer: InAppCustomer?
     /// Rises whenever the customer changes, so a late answer for the previous one is thrown away.
@@ -123,6 +125,9 @@ public actor TranthorInApp {
                            write: { data, url in try sdk.writeProtected(data, to: url) })
         queue = InAppReportQueue(files: files)
         if let stored = files.loadState() { cache = stored } else { stateUnread = true }
+        // What the files on disk were written under. Unknown while the state file cannot be read: nothing can be
+        // compared, and nothing from it is shown.
+        optOutCount = stateUnread ? nil : (cache?.optOuts ?? 0)
         guard configuration.enabled else { return }
         let signals = await sdk.signals()
         signalTask = Task { [weak self] in
@@ -283,7 +288,7 @@ public actor TranthorInApp {
         guard identity.revision >= identityRevision else { return }
         identityRevision = identity.revision
         // An opt-out always wipes this customer's data, even when an opt-in came before this read saw it.
-        let optedOutSince = optOutCount.map { identity.optOutCount > $0 } ?? false
+        let optedOutSince = optOutCount.map { identity.optOutCount != $0 } ?? false
         optOutCount = identity.optOutCount
         if identity.optedOut || optedOutSince {
             if !optedOut || optedOutSince { wipeForOptOut() }
@@ -310,7 +315,7 @@ public actor TranthorInApp {
         }
         if let userId = next.userId { queue.removeAll { $0.userId != nil && $0.userId != userId } }
         if cache?.customer != next {
-            cache = InAppCachedState(customer: next)
+            cache = InAppCachedState(customer: next, optOuts: optOutCount)
             saveState()
         }
         items = parse(cache?.items ?? [])
@@ -411,7 +416,7 @@ public actor TranthorInApp {
             serverPollSeconds = min(seconds, 86_400)
         }
         if response.body?["unchanged"]?.bool == true { return .unchanged }
-        var next = cache ?? InAppCachedState(customer: customer)
+        var next = cache ?? InAppCachedState(customer: customer, optOuts: optOutCount)
         next.shape = Self.shape
         next.etag = response.body?["etag"]?.string
         next.items = served
@@ -539,7 +544,7 @@ public actor TranthorInApp {
 
     private func record(_ itemId: String, _ type: InAppReportType, buttonId: String? = nil, reason: InAppDismissReason? = nil) {
         guard configuration.enabled, !stopped, !optedOut, !itemId.isEmpty, let customer else { return }
-        var state = cache ?? InAppCachedState(customer: customer)
+        var state = cache ?? InAppCachedState(customer: customer, optOuts: optOutCount)
         var mark = state.marks[itemId] ?? InAppMark(types: [], expiresAt: items.first { $0.id == itemId }?.expiresAt
             ?? clock.now().addingTimeInterval(Self.unknownItemLife))
         guard mark.types.insert(type.rawValue).inserted else { return }
@@ -760,7 +765,7 @@ public actor TranthorInApp {
         if stateUnread {
             guard let stored = files.loadState() else { return }
             stateUnread = false
-            if let stored, stored.customer == cache?.customer {
+            if let stored, stored.customer == cache?.customer, (stored.optOuts ?? 0) == (cache?.optOuts ?? 0) {
                 cache?.marks.merge(stored.marks) { current, old in
                     InAppMark(types: current.types.union(old.types), expiresAt: max(current.expiresAt, old.expiresAt))
                 }

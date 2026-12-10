@@ -22,6 +22,9 @@ struct InAppMark: Codable, Sendable, Equatable {
 /// The last feed, kept so cards show offline, with what this device recorded about its items.
 struct InAppCachedState: Codable, Sendable {
     var customer: InAppCustomer
+    /// The SDK's opt-out count when this was written. A different count now means an opt-out came since, so this goes.
+    /// Absent counts as none.
+    var optOuts: Int?
     /// What the request asked for; an etag is only good for the same question.
     var shape: String?
     var etag: String?

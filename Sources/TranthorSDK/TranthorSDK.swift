@@ -66,7 +66,8 @@ public actor TranthorSDK {
     var signalListeners: [UUID: AsyncStream<SDKSignal>.Continuation] = [:]
     var identityRevision = 0
     var suppliedTokenRevision = 0
-    /// Opt-outs that took effect (not one made while already opted out), for the in-app module.
+    /// Opt-outs that took effect (not one made while already opted out), for the in-app module. Kept on disk too, so
+    /// an opt-out and opt-in made before the module starts are still seen as one.
     var optOutCount = 0
     #if canImport(UIKit)
     private var lifecycle: LifecycleObserver?
@@ -85,7 +86,7 @@ public actor TranthorSDK {
          storeRemove: @escaping @Sendable (URL) throws -> Void = { try FileManager.default.removeItem(at: $0) },
          now: @escaping @Sendable () -> Double = { Date().timeIntervalSince1970 * 1000 }) async throws {
         let acquired = try await NamespaceRegistry.shared.acquire(directory: configuration.storageDirectory, namespace: configuration.storageNamespace)
-        let loaded: (JSONStore, StoredState, EventQueue, [[String: JSONValue]], Set<UInt64>)
+        let loaded: (JSONStore, StoredState, EventQueue, [[String: JSONValue]], Set<UInt64>, Int)
         do {
             loaded = try await Task.detached {
                 var store = try JSONStore(directory: configuration.storageDirectory, namespace: configuration.storageNamespace, write: storeWrite, move: storeMove, removeFile: storeRemove)
@@ -107,7 +108,7 @@ public actor TranthorSDK {
                 try store.saveConsent(restored.optedOut)
                 try store.save(restored.state)
                 let undeleted = store.remove((discarded + removed).map(\.sequence))
-                return (store, restored.state, restored.queue, removed.map(\.event), Set(undeleted))
+                return (store, restored.state, restored.queue, removed.map(\.event), Set(undeleted), store.loadOptOutCount())
             }.value
         } catch {
             await NamespaceRegistry.shared.release(acquired)
@@ -128,6 +129,7 @@ public actor TranthorSDK {
         lifecycle = await LifecycleObserver(sdk: self)
         #endif
         pendingDeletion = loaded.4
+        optOutCount = loaded.5
         // Numbering never restarts below the marker: an empty queue is numbered from 1 when it is loaded, which would put
         // new events before the point from which the current user is worked out.
         if queue.nextSequence < state.userEpochSequence { queue.nextSequence = state.userEpochSequence }
@@ -388,7 +390,13 @@ public actor TranthorSDK {
     public func optOut() async throws {
         guard !stopped else { return }
         // The one exception to "opt-out discards everything": the server must stop pushing to this phone.
-        if !state.optedOut { state.pendingRemovals = optOutRemovals(); optOutCount += 1 }
+        if !state.optedOut {
+            state.pendingRemovals = optOutRemovals()
+            optOutCount += 1
+            // Before the consent write, so an opt-out that is durable is always counted. A failure only costs the
+            // module that starts after a restart its chance to notice: the live count above still reaches a running one.
+            do { try store.saveOptOutCount(optOutCount) } catch { Self.logger.error("The opt-out count could not be saved") }
+        }
         sentInstallation = nil
         state.optedOut = true
         let discarded = queue.events.map(\.sequence)

@@ -341,6 +341,89 @@ final class ReportTests: InAppTestCase {
         h.api.release()
     }
 
+    /// A launch that left a feed, a done-mark and a queued report on disk.
+    private func leaveDataBehind(_ h: Harness) async throws {
+        h.api.answer("feed", feed([rawCard("c1"), rawItem("m1")]))
+        h.api.answer("events", .offline)
+        try await h.start(manual)
+        await h.inApp.report("m1", .shown)
+        let pending = await h.inApp.pendingReportCount
+        let cards = await h.cardIds
+        XCTAssertEqual(pending, 1)
+        XCTAssertEqual(cards, ["c1"])
+    }
+
+    private func assertWiped(_ h: Harness, line: UInt = #line) async throws {
+        let pending = await h.inApp.pendingReportCount
+        let cards = await h.cardIds, messages = await h.messageIds
+        XCTAssertEqual(pending, 0, line: line)
+        XCTAssertEqual(cards, [], line: line)
+        XCTAssertEqual(messages, [], line: line)
+        let state = (try? String(contentsOf: h.inAppFile("inapp-state.json"), encoding: .utf8)) ?? ""
+        XCTAssertFalse(state.contains("c1") || state.contains("m1"), "the held feed and done-marks are gone from disk", line: line)
+    }
+
+    func testAnOptOutAndOptInBeforeTheClientStartsStillWipesWhatTheLastLaunchLeft() async throws {
+        let h = harness()
+        try await leaveDataBehind(h)
+        await h.inApp.shutdown()
+        try await h.sdk.optOut()
+        try await h.sdk.optIn()
+        h.api.hold()
+        try await h.start(manual)
+        try await assertWiped(h)
+        h.api.release()
+    }
+
+    func testAnOptOutAndOptInInALaterLaunchBeforeTheClientStartsStillWipes() async throws {
+        let h = harness()
+        try await leaveDataBehind(h)
+        await h.inApp.shutdown()
+        await h.sdk.shutdown()
+        try await h.startSDK()
+        try await h.sdk.optOut()
+        try await h.sdk.optIn()
+        h.api.hold()
+        try await h.start(manual)
+        try await assertWiped(h)
+        h.api.release()
+    }
+
+    func testALaunchWithoutTheOptOutCountFileKeepsWhatWasHeld() async throws {
+        let h = harness()
+        try await leaveDataBehind(h)
+        // An install from before the count existed has no such file.
+        let found = FileManager.default.enumerator(at: h.root, includingPropertiesForKeys: nil)?.compactMap { $0 as? URL }
+            .first { $0.lastPathComponent == "optouts.json" }
+        if let found { try FileManager.default.removeItem(at: found) }
+        h.api.hold()
+        try await h.relaunch(manual)
+        let cards = await h.cardIds
+        let pending = await h.inApp.pendingReportCount
+        XCTAssertEqual(cards, ["c1"])
+        XCTAssertEqual(pending, 1)
+        h.api.release()
+    }
+
+    func testADamagedOptOutCountFileDoesNotStopTheSDKAndTheDifferenceWipes() async throws {
+        let h = harness()
+        try await leaveDataBehind(h)
+        try await h.sdk.optOut()
+        try await h.sdk.optIn()
+        await h.settle()
+        let cards = await h.cardIds
+        XCTAssertEqual(cards, ["c1"], "the feed was fetched again after the opt-in")
+        await h.inApp.shutdown()
+        await h.sdk.shutdown()
+        try Data("not json".utf8).write(to: h.inAppFile("optouts.json"))
+        h.api.hold()
+        try await h.startSDK()
+        try await h.start(manual)
+        let after = await h.cardIds
+        XCTAssertEqual(after, [], "the count it saw is not the count it finds, so what was held is gone")
+        h.api.release()
+    }
+
     func testOptingOutDiscardsWaitingReportsAndRecordsNone() async throws {
         let h = harness()
         h.api.answer("events", .offline)
