@@ -396,8 +396,16 @@ final class ReportTests: InAppTestCase {
         let found = FileManager.default.enumerator(at: h.root, includingPropertiesForKeys: nil)?.compactMap { $0 as? URL }
             .first { $0.lastPathComponent == "optouts.json" }
         if let found { try FileManager.default.removeItem(at: found) }
+        await h.inApp.shutdown()
+        await h.sdk.shutdown()
+        // What an earlier build wrote: the same state file without the count.
+        let stateFile = try h.inAppFile("inapp-state.json")
+        var object = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: stateFile)) as? [String: Any])
+        XCTAssertNotNil(object.removeValue(forKey: "optOuts"), "the first client recorded the count")
+        try JSONSerialization.data(withJSONObject: object).write(to: stateFile)
         h.api.hold()
-        try await h.relaunch(manual)
+        try await h.startSDK()
+        try await h.start(manual)
         let cards = await h.cardIds
         let pending = await h.inApp.pendingReportCount
         XCTAssertEqual(cards, ["c1"])
