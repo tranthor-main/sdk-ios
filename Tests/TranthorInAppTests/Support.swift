@@ -143,6 +143,7 @@ final class FakePresenter: InAppPresenting {
     var presented: [Shown] = []
     var dismissals = 0
     var immediate: InAppPresentation?
+    nonisolated(unsafe) var drawsHTML = false
     private var waiting: CheckedContinuation<InAppPresentation, Never>?
     var ids: [String] { presented.map(\.item.id) }
     var current: Shown? { presented.last }

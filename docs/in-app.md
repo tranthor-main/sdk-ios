@@ -41,12 +41,19 @@ A message is drawn in its own window with its own colors, corner radius and font
 | Modal | Sheet, or a centered dialog when the message asks for one | Form sheet |
 | Banner | Top or bottom, touches elsewhere reach your app | Same, at most 600 pt wide |
 | Full screen | Full screen with a close button | Same |
+| HTML | Full screen, inside the safe area | Same |
 
 Images load only over `https` (from `allowedImageHosts` when set), up to 5 MB, before the message shows. If one fails, the message shows without it, or is skipped if it has no text.
 
+### HTML messages
+
+A message your team designed in HTML is drawn in a web view over the whole screen. Its own scripts never run, links, forms and refreshes never navigate, and it keeps no cookies or storage. Images and fonts load over `https` only, from `allowedImageHosts` when set.
+
+A tap on a button or link in it goes through `onAction` and `allowedLinkPrefixes` like any other. If the message has no close control a finger can reach, the SDK adds one; it also appears after a tap that does nothing. The message is loaded before it is shown, for up to 10 seconds. Its text does not follow Dynamic Type.
+
 ### Manual mode
 
-With `autoDisplay: false` nothing is shown for you. Read `await inApp.fetchMessages()`, draw them yourself, and report what happened:
+With `autoDisplay: false` nothing is shown for you, and HTML messages are not sent. Read `await inApp.fetchMessages()`, draw them yourself, and report what happened:
 
 ```swift
 await inApp.reportShown(item.id)
