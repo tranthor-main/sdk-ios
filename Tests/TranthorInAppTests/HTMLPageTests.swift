@@ -102,6 +102,13 @@ final class HTMLPageTests: XCTestCase {
         }
     }
 
+    func testAnInvisibleLayerLetsTheColorBehindItThrough() async throws {
+        try await draw("""
+        <div style="background:#0b3d2e"><div style="height:100vh;background:rgba(255,0,0,0)"></div></div>
+        """)
+        XCTAssertEqual(layouts.last?.top, .init(red: 11 / 255, green: 61 / 255, blue: 46 / 255))
+    }
+
     func testRemembersThatItsProcessEnded() async throws {
         try await draw("<p>Hi</p>")
         XCTAssertFalse(page.isGone)

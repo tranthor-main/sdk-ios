@@ -102,7 +102,7 @@ enum InAppHTML {
         for (var el = document.elementFromPoint(x, y); el; el = el.parentElement) {
           var style = getComputedStyle(el);
           if (Number(style.opacity) < 1) return null;
-          if (color || style.backgroundColor === "rgba(0, 0, 0, 0)" && style.backgroundImage === "none") continue;
+          if (color || /^rgba.*, 0\\)$/.test(style.backgroundColor) && style.backgroundImage === "none") continue;
           if (style.backgroundImage !== "none" || !/^rgb\\(/.test(style.backgroundColor)) return null;
           color = style.backgroundColor;
         }
