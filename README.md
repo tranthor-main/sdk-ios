@@ -120,7 +120,7 @@ When the app goes to the background, queued events are sent in a background task
 
 ## In-app messages and content cards
 
-`TranthorInApp` is optional: modals, banners and full screens that appear by themselves, and a SwiftUI list of content cards. See [docs/in-app.md](docs/in-app.md).
+`TranthorInApp` is optional: modals, banners, full screens and HTML messages that appear by themselves, and a SwiftUI list of content cards. See [docs/in-app.md](docs/in-app.md).
 
 ## Current limits
 

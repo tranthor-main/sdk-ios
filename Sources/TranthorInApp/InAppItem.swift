@@ -6,7 +6,12 @@ public struct InAppItem: Sendable, Equatable, Identifiable {
     /// A message interrupts and is drawn over the app; a card lives in a list the app owns.
     public enum Kind: String, Sendable { case message, card }
     /// How a message is drawn.
-    public enum Format: String, Sendable, CaseIterable { case modal, banner, fullscreen }
+    public enum Format: String, Sendable, CaseIterable {
+        case modal, banner, fullscreen
+        /// The workspace's own HTML, over the whole screen. Only the SDK's ready-made display draws it: in manual mode
+        /// the server is not asked for it.
+        case html
+    }
 
     /// The server's id for this item.
     public let id: String
@@ -95,6 +100,8 @@ public struct InAppContent: Sendable, Equatable {
     public let banner: Banner?
     /// A card's category.
     public let category: String?
+    /// The HTML of an `html` message, cleaned by the server; nil for every other item.
+    let html: String?
 }
 
 /// The brand tokens of an item. A token the server did not send, or sent unreadably, is nil.
@@ -135,12 +142,13 @@ extension InAppItem {
               let kind = value["kind"]?.string.flatMap(Kind.init),
               let expiresAt = value["expiresAt"]?.string.flatMap(parseDate) else { return nil }
         let priority = value["priority"]?.number ?? 0
+        let format = kind == .message ? value["format"]?.string.flatMap(Format.init) : nil
         return InAppItem(
-            id: id, kind: kind, format: kind == .message ? value["format"]?.string.flatMap(Format.init) : nil,
+            id: id, kind: kind, format: format,
             priority: abs(priority) < 1_000_000 ? Int(priority) : 0,
             pinned: value["pinned"]?.bool == true, read: value["read"]?.bool == true,
             createdAt: value["createdAt"]?.string.flatMap(parseDate) ?? .distantPast, expiresAt: expiresAt,
-            content: InAppContent.parse(value["content"], imageHosts: imageHosts), theme: InAppTheme.parse(value["theme"]))
+            content: InAppContent.parse(value["content"], isHTML: format == .html, imageHosts: imageHosts), theme: InAppTheme.parse(value["theme"]))
     }
 }
 
@@ -156,7 +164,7 @@ func parseDate(_ value: String) -> Date? {
 }
 
 extension InAppContent {
-    static func parse(_ value: JSONValue?, imageHosts: [String]?) -> InAppContent {
+    static func parse(_ value: JSONValue?, isHTML: Bool, imageHosts: [String]?) -> InAppContent {
         let buttons = (value?["buttons"]?.array ?? []).compactMap { raw -> InAppButton? in
             guard let id = text(raw["id"]), let label = text(raw["label"]) else { return nil }
             if raw["action"]?["type"]?.string == "dismiss" { return InAppButton(id: id, label: label, action: .dismiss) }
@@ -181,7 +189,7 @@ extension InAppContent {
             title: text(value?["title"]), body: text(value?["body"]), image: image, buttons: Array(buttons.prefix(2)),
             tapAction: link(value?["tapAction"]), data: data,
             presentation: value?["modal"]?["presentation"]?.string.flatMap(Presentation.init) ?? .auto,
-            banner: banner, category: text(value?["card"]?["category"]))
+            banner: banner, category: text(value?["card"]?["category"]), html: isHTML ? text(value?["html"]) : nil)
     }
 
     /// The link of a `url` action. An unsafe one is kept so a tap on it is still reported; it is never opened.

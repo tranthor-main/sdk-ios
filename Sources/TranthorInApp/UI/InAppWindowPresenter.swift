@@ -78,7 +78,9 @@ final class InAppWindowPresenter: NSObject, InAppPresenting {
         }
     }
 
+    nonisolated var drawsHTML: Bool { true }
     private let system: InAppSystem
+    private let allowedHosts: [String]?
     private(set) var window: UIWindow?
     private(set) var messageViewController: InAppMessageViewController?
     var messageView: InAppMessageView? { messageViewController?.messageView }
@@ -86,8 +88,9 @@ final class InAppWindowPresenter: NSObject, InAppPresenting {
     private var session: Session?
     private var epoch = 0
 
-    init(system: InAppSystem) {
+    init(system: InAppSystem, allowedHosts: [String]? = nil) {
         self.system = system
+        self.allowedHosts = allowedHosts
         super.init()
         system.notifications.addObserver(self, selector: #selector(sceneDisconnected(_:)),
                                          name: UIScene.didDisconnectNotification, object: nil)
@@ -100,7 +103,7 @@ final class InAppWindowPresenter: NSObject, InAppPresenting {
     }
 
     convenience init(allowedImageHosts: [String]?) {
-        self.init(system: .live(allowedImageHosts: allowedImageHosts))
+        self.init(system: .live(allowedImageHosts: allowedImageHosts), allowedHosts: allowedImageHosts)
     }
 
     func present(_ item: InAppItem, events: InAppPresentationEvents) async -> InAppPresentation {
@@ -108,14 +111,24 @@ final class InAppWindowPresenter: NSObject, InAppPresenting {
         epoch += 1
         let mine = epoch
         var image: UIImage?
-        if let wanted = item.content.image {
+        var page: InAppHTMLPage?
+        if item.format == .html {
+            // Nothing else of an HTML message is drawn: without its HTML there is nothing to show.
+            guard InAppHTML.canDraw(item.content.html) else { return .skipped }
+            let html = InAppHTMLPage(buttons: item.content.buttons)
+            page = html
+            if let scene = system.windowScene() { html.webView.frame = scene.coordinateSpace.bounds }
+            html.load(item.content.html ?? "", allowedHosts: allowedHosts)
+            await html.ready(within: 10)
+            if html.isGone { return .skipped }
+        } else if let wanted = item.content.image {
             image = await system.loadImage(wanted.url)
             // Without its picture a message still says something, if it has words.
             if image == nil, item.content.title == nil, item.content.body == nil { return .skipped }
         }
         guard mine == epoch, session == nil, !system.isOnCall(), let scene = system.windowScene() else { return .notReady }
         return await withCheckedContinuation { continuation in
-            show(item, image: image, in: scene, events: events, continuation: continuation)
+            show(item, image: image, page: page, in: scene, events: events, continuation: continuation)
         }
     }
 
@@ -129,7 +142,7 @@ final class InAppWindowPresenter: NSObject, InAppPresenting {
         session.continuation?.resume(returning: .closed)
     }
 
-    private func show(_ item: InAppItem, image: UIImage?, in scene: UIWindowScene, events: InAppPresentationEvents,
+    private func show(_ item: InAppItem, image: UIImage?, page: InAppHTMLPage?, in scene: UIWindowScene, events: InAppPresentationEvents,
                       continuation: CheckedContinuation<InAppPresentation, Never>) {
         let isBanner = item.format == .banner
         let keyWindow = scene.windows.first(where: \.isKeyWindow)
@@ -145,11 +158,17 @@ final class InAppWindowPresenter: NSObject, InAppPresenting {
         let style: InAppMessageViewController.Style
         switch item.format {
         case .banner: style = .banner(bottom: item.content.banner?.position == .bottom)
-        case .fullscreen: style = .fullscreen
+        case .fullscreen, .html: style = .fullscreen
         case .modal, nil: style = pad ? .formSheet : item.content.presentation == .dialog ? .dialog : .sheet
         }
         let controller = InAppMessageViewController(
             item: item, style: style, image: image, textScale: inAppTextScale(for: scene.traitCollection),
+            page: page,
+            // An empty screen is no message: it goes without a report, since nobody closed it.
+            onGone: { [weak self, weak session] in
+                guard let self, let session, self.session === session else { return }
+                self.dismiss()
+            },
             onClose: { [weak self, weak session] closing in
                 guard let session else { return }
                 self?.close(session, closing)
@@ -221,7 +240,7 @@ final class InAppWindowPresenter: NSObject, InAppPresenting {
                 }
             }
         } else {
-            system.post(.screenChanged, messageView?.titleLabel ?? messageView)
+            system.post(.screenChanged, messageView?.titleLabel ?? messageView ?? messageViewController?.htmlView?.webView)
         }
     }
 
@@ -238,7 +257,7 @@ final class InAppWindowPresenter: NSObject, InAppPresenting {
                 await shown.value
                 switch closing {
                 case .dismissed(let reason): await session.events.dismissed(reason)
-                case .tapped(let button): await session.events.tapped(button)
+                case .tapped(let tap): await session.events.tapped(tap)
                 }
                 session.continuation?.resume(returning: .closed)
                 session.continuation = nil

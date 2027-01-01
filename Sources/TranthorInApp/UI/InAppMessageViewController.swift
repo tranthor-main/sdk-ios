@@ -4,7 +4,7 @@ import UIKit
 /// How the person closed a message.
 enum InAppClosing {
     case dismissed(InAppDismissReason)
-    case tapped(InAppButton?)
+    case tapped(InAppMessageTap)
 }
 
 /// Puts a message view where its format belongs: in a sheet, a centred dialog, the whole screen or at an edge.
@@ -13,18 +13,27 @@ final class InAppMessageViewController: UIViewController {
 
     let style: Style
     private(set) var messageView: InAppMessageView!
+    /// Instead of `messageView`, for an HTML message.
+    private(set) var htmlView: InAppHTMLView?
     private let background: UIColor
     private let cornerRadius: CGFloat
     private let onClose: @MainActor (InAppClosing) -> Void
 
-    init(item: InAppItem, style: Style, image: UIImage?, textScale: CGFloat,
-         onClose: @escaping @MainActor (InAppClosing) -> Void) {
+    init(item: InAppItem, style: Style, image: UIImage?, textScale: CGFloat, page: InAppHTMLPage? = nil,
+         onGone: @escaping @MainActor () -> Void = {}, onClose: @escaping @MainActor (InAppClosing) -> Void) {
         self.style = style
         self.onClose = onClose
         let palette = InAppPalette(item.theme)
         background = palette.background
         cornerRadius = palette.cornerRadius
         super.init(nibName: nil, bundle: nil)
+        if let page {
+            let html = InAppHTMLView(item: item, page: page, actions: InAppHTMLView.Actions(
+                close: { onClose(.dismissed(.closeButton)) }, tap: { onClose(.tapped($0)) }, gone: onGone))
+            html.translatesAutoresizingMaskIntoConstraints = false
+            htmlView = html
+            return
+        }
         let layout: InAppMessageView.Layout
         switch style {
         case .sheet: layout = .sheet
@@ -36,8 +45,8 @@ final class InAppMessageViewController: UIViewController {
         messageView = InAppMessageView(item: item, layout: layout, image: image, textScale: textScale,
                                        actions: InAppMessageView.Actions(
                                         close: { onClose(.dismissed(.closeButton)) },
-                                        button: { onClose(.tapped($0)) },
-                                        tap: { onClose(.tapped(nil)) }))
+                                        button: { onClose(.tapped(InAppMessageTap(button: $0))) },
+                                        tap: { onClose(.tapped(InAppMessageTap())) }))
         messageView.translatesAutoresizingMaskIntoConstraints = false
     }
 
@@ -53,8 +62,9 @@ final class InAppMessageViewController: UIViewController {
         switch style {
         case .sheet, .formSheet, .fullscreen:
             view.backgroundColor = background
-            view.addSubview(messageView)
-            pin(messageView, to: view)
+            let content: UIView = htmlView ?? messageView
+            view.addSubview(content)
+            pin(content, to: view)
             view.accessibilityViewIsModal = true
         case .dialog:
             view.accessibilityViewIsModal = true
@@ -115,6 +125,10 @@ final class InAppMessageViewController: UIViewController {
 
     /// Sizes a sheet or form sheet to its content. Call before presenting.
     func configurePresentation(width: CGFloat) {
+        if case .fullscreen = style {
+            modalPresentationStyle = .fullScreen
+            return
+        }
         let fitted = messageView.systemLayoutSizeFitting(CGSize(width: width, height: 0),
             withHorizontalFittingPriority: .required, verticalFittingPriority: .fittingSizeLevel).height
         switch style {
@@ -134,9 +148,7 @@ final class InAppMessageViewController: UIViewController {
         case .dialog:
             modalPresentationStyle = .overFullScreen
             modalTransitionStyle = .crossDissolve
-        case .fullscreen:
-            modalPresentationStyle = .fullScreen
-        case .banner:
+        case .fullscreen, .banner:
             break
         }
     }

@@ -6,6 +6,17 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.4.0-beta.1] - 2027-01-01
+
+### Added
+
+- `TranthorInApp` shows HTML messages (`InAppItem.Format.html`), full screen, in a web view where only the SDK's own script runs and nothing can navigate. Taps follow the same rules as every other message. Manual mode does not receive them. See [docs/in-app.md](docs/in-app.md#html-messages).
+
+### Changed
+
+- Apps with automatic display on now receive HTML messages.
+- `InAppItem.Format` has a new case, `.html`, also in `allCases`. A `switch` over it without a `default` needs a case for `.html`.
+
 ## [0.4.0-beta.0] - 2026-12-10
 
 ### Added

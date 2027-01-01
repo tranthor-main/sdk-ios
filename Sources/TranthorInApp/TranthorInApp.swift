@@ -77,10 +77,11 @@ public actor TranthorInApp {
     private var declined: Set<String> = []
     private var warnedLinks: Set<String> = []
 
-    private static let formats = InAppItem.Format.allCases.map(\.rawValue)
+    /// HTML only when the SDK itself will draw it.
+    private let formats: [String]
     private static let actions = ["url", "dismiss"]
     private static let platform = "ios"
-    private static let shape = (formats + actions + [platform]).joined(separator: ",")
+    private var shape: String { (formats + Self.actions + [Self.platform]).joined(separator: ",") }
     private static let reportDelay = 1.0
     private static let heldReportRetry = 60.0
     /// The longest a message lives; the mark of an item the cache does not hold lasts this long.
@@ -115,6 +116,8 @@ public actor TranthorInApp {
         self.transport = transport
         self.clock = clock
         self.presenter = presenter
+        let drawsHTML = configuration.autoDisplay && presenter?.drawsHTML == true
+        formats = InAppItem.Format.allCases.filter { $0 != .html || drawsHTML }.map(\.rawValue)
         self.foreground = foreground
         self.uuid = uuid
         self.opener = opener
@@ -394,10 +397,10 @@ public actor TranthorInApp {
         guard clock.now() >= max(serverWait, refusedWait) else { return .skipped(.backingOff) }
         let generation = generation
         var body: [String: JSONValue] = [
-            "limit": 50, "formats": .array(Self.formats.map(JSONValue.string)),
+            "limit": 50, "formats": .array(formats.map(JSONValue.string)),
             "actions": .array(Self.actions.map(JSONValue.string)),
             "sdk": ["name": "ios", "version": .string(TranthorSDKVersion.current)], "platform": .string(Self.platform)]
-        if cache?.shape == Self.shape, let etag = cache?.etag { body["etag"] = .string(etag) }
+        if cache?.shape == shape, let etag = cache?.etag { body["etag"] = .string(etag) }
         lastFetch = clock.now()
         let sent: Sent
         do { sent = try await send("feed", customer, body) }
@@ -417,7 +420,7 @@ public actor TranthorInApp {
         }
         if response.body?["unchanged"]?.bool == true { return .unchanged }
         var next = cache ?? InAppCachedState(customer: customer, optOuts: optOutCount)
-        next.shape = Self.shape
+        next.shape = shape
         next.etag = response.body?["etag"]?.string
         next.items = served
         cache = next
@@ -697,7 +700,7 @@ public actor TranthorInApp {
     private func events(for item: InAppItem, generation: Int) -> InAppPresentationEvents {
         InAppPresentationEvents(
             shown: { [weak self] in await self?.presented(item, generation: generation, .shown) },
-            tapped: { [weak self] button in await self?.presentedTap(item, button: button, generation: generation) },
+            tapped: { [weak self] tap in await self?.presentedTap(item, tap, generation: generation) },
             dismissed: { [weak self] reason in await self?.presented(item, generation: generation, .dismissed, reason: reason) })
     }
 
@@ -707,18 +710,18 @@ public actor TranthorInApp {
         record(item.id, type, reason: reason)
     }
 
-    private func presentedTap(_ item: InAppItem, button: InAppButton?, generation: Int) async {
+    private func presentedTap(_ item: InAppItem, _ tap: InAppMessageTap, generation: Int) async {
         await syncIdentity()
         guard generation == self.generation else { return }
-        await performTap(item, button: button)
+        await performTap(item, button: tap.button, link: tap.link)
     }
 
-    private func performTap(_ item: InAppItem, button: InAppButton?) async {
+    private func performTap(_ item: InAppItem, button: InAppButton?, link: String? = nil) async {
         guard !stopped else { return }
-        for report in InAppTapRule.reports(for: item, button: button) {
+        for report in InAppTapRule.reports(for: item, button: button, link: link) {
             record(item.id, report.type, buttonId: report.buttonId, reason: report.reason)
         }
-        let action = button?.action ?? item.content.tapAction.map(InAppAction.url)
+        let action = link.map(InAppAction.url) ?? button?.action ?? item.content.tapAction.map(InAppAction.url)
         // A button that only closes has been reported dismissed: there is nothing for the app to do.
         guard let action, case .url(let link) = action else { return }
         if let onAction = configuration.onAction, await onAction(action, item) == .handled { return }
@@ -732,7 +735,9 @@ public actor TranthorInApp {
     // MARK: - What is live
 
     private func parse(_ served: [JSONValue]) -> [InAppItem] {
+        // What was stored may have been asked for when the SDK could draw HTML, and now it does not.
         served.compactMap { InAppItem.parse($0, imageHosts: configuration.allowedImageHosts) }
+            .filter { $0.format.map { formats.contains($0.rawValue) } ?? true }
     }
 
     private func live(_ kind: InAppItem.Kind) -> [InAppItem] {
