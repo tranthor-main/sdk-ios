@@ -11,6 +11,8 @@ final class HTMLTests: XCTestCase {
         let item = try XCTUnwrap(InAppItem.parse(rawItem("m1", ["format": "html", "content": ["html": "<h1>Hi</h1>"]])))
         XCTAssertEqual(item.format, .html)
         XCTAssertEqual(item.content.html, "<h1>Hi</h1>")
+        let modal = try XCTUnwrap(InAppItem.parse(rawItem("m2", ["format": "modal", "content": ["html": "<h1>Hi</h1>"]])))
+        XCTAssertNil(modal.content.html, "Only an HTML message has any")
     }
 
     func testDrawsOnlyHTMLOfASensibleSize() {
@@ -70,8 +72,10 @@ final class HTMLTests: XCTestCase {
 
     func testALinkInsideTheMessageIsAClickEvenOnAButtonThatCloses() {
         let item = InAppItem.parse(rawItem("m1", ["format": "html", "content": ["html": "x"]]))!
-        let reports = InAppTapRule.reports(for: item, button: nil, link: "shop://x")
-        XCTAssertEqual(reports.map(\.type), [.clicked])
+        for button in [nil, buttons[1]] {
+            let reports = InAppTapRule.reports(for: item, button: button, link: "shop://x")
+            XCTAssertEqual(reports.map(\.type), [.clicked])
+        }
     }
 }
 
@@ -91,6 +95,20 @@ final class HTMLDisplayTests: InAppTestCase {
         XCTAssertEqual(manual.api.feedRequests.first?.body["formats"], ["modal", "banner", "fullscreen"])
     }
 
+    func testAStoredHTMLMessageIsNotHandedToAnAppThatDrawsItself() async throws {
+        let h = harness()
+        h.presenter.drawsHTML = true
+        h.api.answer("feed", feed([html("m1"), rawItem("m2")]))
+        try await h.start(foreground: false)
+        await h.inApp.refresh()
+        let before = await h.messageIds
+        XCTAssertEqual(before, ["m1", "m2"])
+        h.api.answer("feed", .offline)
+        try await h.relaunch(InAppConfiguration(autoDisplay: false))
+        let after = await h.inApp.fetchMessages().map(\.id)
+        XCTAssertEqual(after, ["m2"])
+    }
+
     func testALinkInTheHTMLIsReportedAsAClickAndOpensUnderTheLinkRules() async throws {
         let h = harness()
         h.presenter.drawsHTML = true
@@ -101,6 +119,9 @@ final class HTMLDisplayTests: InAppTestCase {
         await shown.events.tapped(InAppMessageTap(link: "shop://coats"))
         await h.settle()
         XCTAssertEqual(h.opened.map(\.absoluteString), ["shop://coats"])
+        await h.advance(2)
+        let reported = h.api.eventRequests.flatMap { $0.body["events"]?.array ?? [] }.compactMap { $0["type"]?.string }
+        XCTAssertEqual(reported, ["shown", "clicked"])
         let another = harness()
         another.presenter.drawsHTML = true
         another.api.answer("feed", feed([html("m2")]))

@@ -297,10 +297,17 @@ final class PresenterTests: XCTestCase {
     }
 
     func testATapThatDoesNothingBringsTheSDKsCloseButton() async throws {
-        let task = try await present(html("<button data-tr-action=\"close\" style=\"width:44px;height:44px;opacity:.12\">x</button>"))
+        let task = try await present(html("""
+        <button data-tr-action="close" style="width:44px;height:44px;opacity:.12">x</button><p id="t">Text</p>
+        """))
         let view = try XCTUnwrap(presenter.messageViewController?.htmlView)
         try await Task.sleep(nanoseconds: 2_700_000_000)
         XCTAssertTrue(view.closeButton.isHidden)
+        // A test cannot touch the screen: the page's part and the view's part of one tap, one after the other.
+        try await click("t")
+        XCTAssertEqual(log.all, ["shown"], "The page has nothing to say about it")
+        let recognizer = try XCTUnwrap(view.gestureRecognizers?.first { $0 is UITapGestureRecognizer })
+        XCTAssertFalse(recognizer.cancelsTouchesInView, "The page gets the touch too")
         view.tapped()
         try await eventually("close button") { !view.closeButton.isHidden }
         view.closeButton.sendActions(for: .touchUpInside)
@@ -314,6 +321,16 @@ final class PresenterTests: XCTestCase {
         try await click("l")
         _ = await task.value
         XCTAssertEqual(log.all, ["shown", "tapped shop://coats"])
+    }
+
+    func testAnHTMLMessageWhosePageIsGoneIsTakenDown() async throws {
+        let task = try await present(html("<p>Hi</p>"))
+        let web = try XCTUnwrap(presenter.messageViewController?.htmlView).webView
+        web.navigationDelegate?.webViewWebContentProcessDidTerminate?(web)
+        try await eventually("taken down") { self.presenter.window == nil }
+        let result = await task.value
+        XCTAssertEqual(result, .closed)
+        XCTAssertEqual(log.all, ["shown"], "Nobody closed it")
     }
 
     func testAnHTMLMessageWithoutHTMLIsSkipped() async throws {

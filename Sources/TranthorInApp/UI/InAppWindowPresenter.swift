@@ -120,6 +120,7 @@ final class InAppWindowPresenter: NSObject, InAppPresenting {
             if let scene = system.windowScene() { html.webView.frame = scene.coordinateSpace.bounds }
             html.load(item.content.html ?? "", allowedHosts: allowedHosts)
             await html.ready(within: 10)
+            if html.isGone { return .skipped }
         } else if let wanted = item.content.image {
             image = await system.loadImage(wanted.url)
             // Without its picture a message still says something, if it has words.
@@ -163,6 +164,11 @@ final class InAppWindowPresenter: NSObject, InAppPresenting {
         let controller = InAppMessageViewController(
             item: item, style: style, image: image, textScale: inAppTextScale(for: scene.traitCollection),
             page: page,
+            // An empty screen is no message: it goes without a report, since nobody closed it.
+            onGone: { [weak self, weak session] in
+                guard let self, let session, self.session === session else { return }
+                self.dismiss()
+            },
             onClose: { [weak self, weak session] closing in
                 guard let session else { return }
                 self?.close(session, closing)

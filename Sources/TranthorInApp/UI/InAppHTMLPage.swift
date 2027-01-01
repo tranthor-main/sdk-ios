@@ -22,8 +22,9 @@ final class InAppHTMLPage: NSObject, WKNavigationDelegate, WKUIDelegate {
     var onEvent: @MainActor (InAppHTML.Event) -> Void = { _ in }
     /// What was measured last, for a view that starts listening later.
     private(set) var layout: InAppHTML.Layout?
-    /// The page's process ended: nothing of the message is left on screen.
+    /// The page's process ended: nothing of the message is left. It can end before anyone listens, so it is kept too.
     var onGone: @MainActor () -> Void = {}
+    private(set) var isGone = false
     private let buttons: [InAppButton]
     private var loaded = false
     private var finished = false
@@ -85,6 +86,7 @@ final class InAppHTMLPage: NSObject, WKNavigationDelegate, WKUIDelegate {
 
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
         layout = nil
+        isGone = true
         finish()
         onGone()
     }

@@ -20,7 +20,7 @@ final class InAppMessageViewController: UIViewController {
     private let onClose: @MainActor (InAppClosing) -> Void
 
     init(item: InAppItem, style: Style, image: UIImage?, textScale: CGFloat, page: InAppHTMLPage? = nil,
-         onClose: @escaping @MainActor (InAppClosing) -> Void) {
+         onGone: @escaping @MainActor () -> Void = {}, onClose: @escaping @MainActor (InAppClosing) -> Void) {
         self.style = style
         self.onClose = onClose
         let palette = InAppPalette(item.theme)
@@ -29,7 +29,7 @@ final class InAppMessageViewController: UIViewController {
         super.init(nibName: nil, bundle: nil)
         if let page {
             let html = InAppHTMLView(item: item, page: page, actions: InAppHTMLView.Actions(
-                close: { onClose(.dismissed(.closeButton)) }, tap: { onClose(.tapped($0)) }))
+                close: { onClose(.dismissed(.closeButton)) }, tap: { onClose(.tapped($0)) }, gone: onGone))
             html.translatesAutoresizingMaskIntoConstraints = false
             htmlView = html
             return

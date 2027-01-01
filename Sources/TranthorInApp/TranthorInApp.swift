@@ -735,7 +735,9 @@ public actor TranthorInApp {
     // MARK: - What is live
 
     private func parse(_ served: [JSONValue]) -> [InAppItem] {
+        // What was stored may have been asked for when the SDK could draw HTML, and now it does not.
         served.compactMap { InAppItem.parse($0, imageHosts: configuration.allowedImageHosts) }
+            .filter { $0.format.map { formats.contains($0.rawValue) } ?? true }
     }
 
     private func live(_ kind: InAppItem.Kind) -> [InAppItem] {

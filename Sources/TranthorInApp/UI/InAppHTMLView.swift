@@ -7,6 +7,8 @@ final class InAppHTMLView: UIView, UIGestureRecognizerDelegate {
     struct Actions {
         var close: @MainActor () -> Void = {}
         var tap: @MainActor (InAppMessageTap) -> Void = { _ in }
+        /// Nothing of the message is left to look at.
+        var gone: @MainActor () -> Void = {}
     }
 
     private let page: InAppHTMLPage
@@ -26,8 +28,7 @@ final class InAppHTMLView: UIView, UIGestureRecognizerDelegate {
         self.page = page
         super.init(frame: .zero)
         page.onEvent = { [weak self] in self?.received($0) }
-        // The page is gone, and its close control with it.
-        page.onGone = { [weak self] in self?.insist() }
+        page.onGone = { [weak self] in self?.actions.gone() }
         let background = InAppPalette(item.theme).background
         backgroundColor = background
         webView.isOpaque = false

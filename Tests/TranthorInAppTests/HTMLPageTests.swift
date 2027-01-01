@@ -91,6 +91,25 @@ final class HTMLPageTests: XCTestCase {
         XCTAssertEqual(layouts.last?.bottom, layouts.last?.top)
     }
 
+    func testASeeThroughEdgeHasNoColorOfItsOwn() async throws {
+        for html in ["<div style=\"opacity:.5\"><div style=\"height:100vh;background:#0b3d2e\"></div></div>",
+                     "<div style=\"background:#fff\"><div style=\"height:100vh;background:rgba(0,0,0,.5)\"></div></div>"] {
+            events = []
+            try await draw(html)
+            let layout = try XCTUnwrap(layouts.last)
+            XCTAssertNil(layout.top, html)
+            XCTAssertNil(layout.bottom, html)
+        }
+    }
+
+    func testRemembersThatItsProcessEnded() async throws {
+        try await draw("<p>Hi</p>")
+        XCTAssertFalse(page.isGone)
+        page.webViewWebContentProcessDidTerminate(page.webView)
+        XCTAssertTrue(page.isGone)
+        XCTAssertNil(page.layout)
+    }
+
     func testAHiddenOrCoveredCloseControlDoesNotCount() async throws {
         events = []
         try await draw("<button disabled data-tr-action=\"close\" style=\"width:44px;height:44px\">x</button>")
