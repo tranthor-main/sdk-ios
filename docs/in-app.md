@@ -47,13 +47,13 @@ Images load only over `https` (from `allowedImageHosts` when set), up to 5 MB, b
 
 ### HTML messages
 
-A message your team designed in HTML is drawn in a web view that fills the screen inside the safe area. Its own scripts never run, links, forms and refreshes never navigate, and it keeps no cookies or storage. Images and fonts load over `https` only, from `allowedImageHosts` when set.
+A message your team designed in HTML is drawn in a web view that fills the screen inside the safe area. Its own scripts never run, links, forms and refreshes never navigate, and it keeps no cookies or storage. Images and fonts load over `https` only, from `allowedImageHosts` when set. Stylesheets from other servers load only from those hosts, and not at all when it is not set.
 
-A button or link in it that opens something goes through `onAction` and `allowedLinkPrefixes` like any other. A button that only closes does not ask `onAction`, and a link the SDK considers unsafe, such as `http:` or `javascript:`, does nothing. If the message has no close control a finger can reach, the SDK adds one; it also appears after any tap that leaves the message open. The message is loaded before it is shown, for up to 10 seconds. If its web page crashes, the message is taken down. Its text does not follow Dynamic Type.
+A button or link in it that opens something goes through `onAction` and `allowedLinkPrefixes` like any other. A button that only closes does not ask `onAction`, and a link the SDK considers unsafe, such as `http:` or `javascript:`, does nothing. If the message has no close control a finger can reach, the SDK adds one; it also appears after any tap that leaves the message open. The message is loaded before it is shown, for up to 10 seconds. If its web page crashes, or the system ends it to free memory, the message is taken down. Its text does not follow Dynamic Type.
 
 ### Manual mode
 
-With `autoDisplay: false` nothing is shown for you, and HTML messages are not sent. Read `await inApp.fetchMessages()`, draw them yourself, and report what happened:
+With `autoDisplay: false` nothing is shown for you, and HTML messages are not sent. An app that leaves automatic display on can still find HTML messages in `fetchMessages()`; skip them, because the SDK shows them and does not expose their markup. Read `await inApp.fetchMessages()`, draw them yourself, and report what happened:
 
 ```swift
 await inApp.reportShown(item.id)
