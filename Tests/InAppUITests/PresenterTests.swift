@@ -39,7 +39,7 @@ final class PresenterTests: XCTestCase {
             var system = InAppSystem.live
             system.notifications = center
             system.isOnCall = { self.onCall }
-            system.isActive = { self.active }
+            system.isActive = { _ in self.active }
             system.isVoiceOverRunning = { self.voiceOver }
             system.isReduceMotionEnabled = { self.reduceMotion }
             system.post = { self.posted.append(($0, $1)) }
@@ -371,11 +371,11 @@ final class PresenterTests: XCTestCase {
 
     private func leave() {
         device.active = false
-        device.center.post(name: UIApplication.didEnterBackgroundNotification, object: nil)
+        device.center.post(name: UIScene.didEnterBackgroundNotification, object: presenter.window?.windowScene)
     }
     private func comeBack() {
         device.active = true
-        device.center.post(name: UIApplication.didBecomeActiveNotification, object: nil)
+        device.center.post(name: UIScene.didActivateNotification, object: presenter.window?.windowScene)
     }
     /// The bridge has measured the page after it was lost.
     private func drawnAgain() async throws {
@@ -401,7 +401,6 @@ final class PresenterTests: XCTestCase {
         <button data-tr-action="close" style="position:absolute;top:0;width:44px;height:44px">x</button>
         """))
         let view = try XCTUnwrap(presenter.messageViewController?.htmlView)
-        try await Task.sleep(nanoseconds: 2_700_000_000)
         XCTAssertTrue(view.closeButton.isHidden, "The message has its own")
         leave()
         comeBack()

@@ -16,7 +16,8 @@ struct InAppSystem {
     /// An incoming or ongoing call can leave the app active, so it is asked about separately.
     var isOnCall: @MainActor () -> Bool = { calls.calls.contains { !$0.hasEnded } }
     @MainActor private static let calls = CXCallObserver()
-    var isActive: @MainActor () -> Bool = { UIApplication.shared.applicationState == .active }
+    /// An app can have several scenes: only the one with the message counts.
+    var isActive: @MainActor (UIWindowScene) -> Bool = { $0.activationState == .foregroundActive }
 
     @MainActor static var live: InAppSystem { live(allowedImageHosts: nil) }
 
@@ -98,16 +99,22 @@ final class InAppWindowPresenter: NSObject, InAppPresenting {
         super.init()
         system.notifications.addObserver(self, selector: #selector(sceneDisconnected(_:)),
                                          name: UIScene.didDisconnectNotification, object: nil)
-        system.notifications.addObserver(self, selector: #selector(enteredBackground),
-                                         name: UIApplication.didEnterBackgroundNotification, object: nil)
-        system.notifications.addObserver(self, selector: #selector(becameActive),
-                                         name: UIApplication.didBecomeActiveNotification, object: nil)
+        system.notifications.addObserver(self, selector: #selector(sceneEnteredBackground(_:)),
+                                         name: UIScene.didEnterBackgroundNotification, object: nil)
+        system.notifications.addObserver(self, selector: #selector(sceneActivated(_:)),
+                                         name: UIScene.didActivateNotification, object: nil)
     }
 
-    @objc private func enteredBackground() { session?.wasAway = true }
+    private func isOurs(_ notification: Notification) -> Bool {
+        window?.windowScene.map { notification.object as? UIScene === $0 } ?? false
+    }
 
-    @objc private func becameActive() {
-        guard let session, session.lostPage else { return }
+    @objc private func sceneEnteredBackground(_ notification: Notification) {
+        if isOurs(notification) { session?.wasAway = true }
+    }
+
+    @objc private func sceneActivated(_ notification: Notification) {
+        guard isOurs(notification), let session, session.lostPage else { return }
         drawAgain(session)
     }
 
@@ -121,7 +128,7 @@ final class InAppWindowPresenter: NSObject, InAppPresenting {
     /// was away is drawn again, once.
     private func pageGone(_ session: Session) {
         guard self.session === session else { return }
-        if !system.isActive() {
+        if let scene = window?.windowScene, !system.isActive(scene) {
             session.lostPage = true
         } else if session.wasAway {
             drawAgain(session)
@@ -132,8 +139,7 @@ final class InAppWindowPresenter: NSObject, InAppPresenting {
 
     /// A closed window takes its message with it; without this the next one would wait for it for ever.
     @objc private func sceneDisconnected(_ notification: Notification) {
-        guard let scene = window?.windowScene, notification.object as? UIScene === scene else { return }
-        dismiss()
+        if isOurs(notification) { dismiss() }
     }
 
     convenience init(allowedImageHosts: [String]?) {

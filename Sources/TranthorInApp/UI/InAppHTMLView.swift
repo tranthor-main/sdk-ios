@@ -16,6 +16,7 @@ final class InAppHTMLView: UIView, UIGestureRecognizerDelegate {
     /// The SDK's close button stands in until the message's own is back.
     func reload() {
         page.reload()
+        arrived = true
         offerClose()
     }
     private let actions: Actions
