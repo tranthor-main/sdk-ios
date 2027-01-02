@@ -6,6 +6,11 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- An HTML message whose web page iOS ended while the app was in the background is drawn again instead of being taken down.
+- The color at the top or bottom edge of an HTML message no longer shows through behind the rest of it.
+
 ## [0.4.0-beta.1] - 2027-01-01
 
 ### Added

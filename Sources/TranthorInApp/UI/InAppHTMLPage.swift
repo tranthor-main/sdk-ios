@@ -26,6 +26,7 @@ final class InAppHTMLPage: NSObject, WKNavigationDelegate, WKUIDelegate {
     var onGone: @MainActor () -> Void = {}
     private(set) var isGone = false
     private let buttons: [InAppButton]
+    private var document = ""
     private var loaded = false
     private var finished = false
     private var waiting: CheckedContinuation<Void, Never>?
@@ -52,7 +53,15 @@ final class InAppHTMLPage: NSObject, WKNavigationDelegate, WKUIDelegate {
     }
 
     func load(_ html: String, allowedHosts: [String]?) {
-        webView.loadHTMLString(InAppHTML.document(html, allowedHosts: allowedHosts), baseURL: nil)
+        document = InAppHTML.document(html, allowedHosts: allowedHosts)
+        webView.loadHTMLString(document, baseURL: nil)
+    }
+
+    /// Draws the message again after its process ended.
+    func reload() {
+        loaded = false
+        isGone = false
+        webView.loadHTMLString(document, baseURL: nil)
     }
 
     /// Waits until the message and its pictures are in, so it is not shown as an empty page, but no longer than `seconds`.
