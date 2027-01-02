@@ -11,8 +11,14 @@ final class InAppHTMLView: UIView, UIGestureRecognizerDelegate {
         var gone: @MainActor () -> Void = {}
     }
 
-    private let page: InAppHTMLPage
+    let page: InAppHTMLPage
     var webView: WKWebView { page.webView }
+    /// The SDK's close button stands in until the message's own is back.
+    func reload() {
+        page.reload()
+        arrived = true
+        offerClose()
+    }
     private let actions: Actions
     private let topEdge = UIView()
     private let bottomEdge = UIView()
@@ -32,7 +38,8 @@ final class InAppHTMLView: UIView, UIGestureRecognizerDelegate {
         let background = InAppPalette(item.theme).background
         backgroundColor = background
         webView.isOpaque = false
-        webView.backgroundColor = .clear
+        // The edges' colors are for around the web view: see-through parts of the message show its own background.
+        webView.backgroundColor = background
         webView.scrollView.bounces = false
         webView.scrollView.contentInsetAdjustmentBehavior = .never
         webView.accessibilityIdentifier = "tranthor.html"

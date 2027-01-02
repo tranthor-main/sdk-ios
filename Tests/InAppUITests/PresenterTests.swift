@@ -26,6 +26,7 @@ final class PresenterTests: XCTestCase {
         var reduceMotion = false
         var ready = true
         var onCall = false
+        var active = true
         var image: UIImage?
         var posted: [(UIAccessibility.Notification, Any?)] = []
         let center = NotificationCenter()
@@ -38,6 +39,7 @@ final class PresenterTests: XCTestCase {
             var system = InAppSystem.live
             system.notifications = center
             system.isOnCall = { self.onCall }
+            system.isActive = { _ in self.active }
             system.isVoiceOverRunning = { self.voiceOver }
             system.isReduceMotionEnabled = { self.reduceMotion }
             system.post = { self.posted.append(($0, $1)) }
@@ -71,7 +73,8 @@ final class PresenterTests: XCTestCase {
         let events = log.events
         let presenter = presenter!
         let task = Task { await presenter.present(item, events: events) }
-        try await eventually("shown") { self.log.all.contains("shown") }
+        // An HTML message may take 10 seconds to load, and the first web view of a run starts cold.
+        try await eventually("shown", timeout: 15) { self.log.all.contains("shown") }
         return task
     }
 
@@ -331,6 +334,107 @@ final class PresenterTests: XCTestCase {
         let result = await task.value
         XCTAssertEqual(result, .closed)
         XCTAssertEqual(log.all, ["shown"], "Nobody closed it")
+    }
+
+    /// The color on screen at a point of the message, as drawn.
+    private func pixel(_ view: UIView, x: CGFloat, y: CGFloat) -> [Int] {
+        var bytes = [UInt8](repeating: 0, count: 4)
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        let image = UIGraphicsImageRenderer(bounds: view.bounds, format: format).image { _ in
+            view.drawHierarchy(in: view.bounds, afterScreenUpdates: true)
+        }
+        bytes.withUnsafeMutableBytes { buffer in
+            let context = CGContext(data: buffer.baseAddress, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4,
+                                    space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+            context.draw(image.cgImage!, in: CGRect(x: -x, y: y - image.size.height + 1, width: image.size.width, height: image.size.height))
+        }
+        return bytes.prefix(3).map(Int.init)
+    }
+
+    func testAHeadersColorStaysOutOfTheTextBelowIt() async throws {
+        let task = try await present(html("""
+        <div style="height:80px;background:#0b3d2e"></div><p style="margin:60px 20px">Text on the message's own background</p>
+        """))
+        let view = try XCTUnwrap(presenter.messageViewController?.htmlView)
+        try await eventually("the header's color behind the status bar") { pixel(view, x: 5, y: 5) == [11, 61, 46] }
+        XCTAssertEqual(pixel(view, x: 5, y: view.safeAreaInsets.top + 40), [11, 61, 46], "the header")
+        XCTAssertEqual(pixel(view, x: 5, y: view.safeAreaInsets.top + 120), [255, 255, 255], "below the header")
+        presenter.dismiss()
+        _ = await task.value
+    }
+
+    private func endPage() throws {
+        let web = try XCTUnwrap(presenter.messageViewController?.htmlView).webView
+        web.navigationDelegate?.webViewWebContentProcessDidTerminate?(web)
+    }
+
+    private func leave() {
+        device.active = false
+        device.center.post(name: UIScene.didEnterBackgroundNotification, object: presenter.window?.windowScene)
+    }
+    private func comeBack() {
+        device.active = true
+        device.center.post(name: UIScene.didActivateNotification, object: presenter.window?.windowScene)
+    }
+    /// The bridge has measured the page after it was lost.
+    private func drawnAgain() async throws {
+        let view = try XCTUnwrap(presenter.messageViewController?.htmlView)
+        try await eventually("drawn again") { view.page.layout != nil }
+    }
+
+    func testAFrozenAppThatHearsOfItsLostPageOnReturnDrawsItAgainOnce() async throws {
+        let task = try await present(html("<p>Hi</p>"))
+        leave()
+        comeBack()
+        try endPage()
+        try await drawnAgain()
+        try endPage()
+        try await eventually("taken down") { self.presenter.window == nil }
+        let result = await task.value
+        XCTAssertEqual(result, .closed)
+        XCTAssertEqual(log.all, ["shown"])
+    }
+
+    func testAnotherSceneInTheBackgroundDoesNotCount() async throws {
+        let task = try await present(html("<p>Hi</p>"))
+        device.center.post(name: UIScene.didEnterBackgroundNotification, object: NSObject())
+        try endPage()
+        XCTAssertNil(presenter.window, "It ended in front of the person")
+        let result = await task.value
+        XCTAssertEqual(result, .closed)
+        XCTAssertEqual(log.all, ["shown"])
+    }
+
+    func testALostPageDoesNotTakeTheWayOutWithIt() async throws {
+        let task = try await present(html("""
+        <button data-tr-action="close" style="position:absolute;top:0;width:44px;height:44px">x</button>
+        """))
+        let view = try XCTUnwrap(presenter.messageViewController?.htmlView)
+        XCTAssertTrue(view.closeButton.isHidden, "The message has its own")
+        leave()
+        comeBack()
+        try endPage()
+        XCTAssertFalse(view.closeButton.isHidden, "Until the message is drawn again")
+        try await eventually("its own again") { view.closeButton.isHidden }
+        presenter.dismiss()
+        _ = await task.value
+    }
+
+    func testAnHTMLMessageWhosePageEndsInTheBackgroundIsThereAgainOnReturn() async throws {
+        let task = try await present(html("""
+        <button data-tr-action="close" style="position:absolute;top:0;width:44px;height:44px">x</button><a id="l" href="shop://coats">Coats</a>
+        """))
+        try await Task.sleep(nanoseconds: 500_000_000)
+        leave()
+        try endPage()
+        XCTAssertNotNil(presenter.window, "the message waits")
+        comeBack()
+        try await drawnAgain()
+        try await click("l")
+        let result = await task.value
+        XCTAssertEqual(result, .closed)
+        XCTAssertEqual(log.all, ["shown", "tapped shop://coats"])
     }
 
     func testAnHTMLMessageWithoutHTMLIsSkipped() async throws {

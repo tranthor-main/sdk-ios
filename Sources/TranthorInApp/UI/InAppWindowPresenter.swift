@@ -16,6 +16,8 @@ struct InAppSystem {
     /// An incoming or ongoing call can leave the app active, so it is asked about separately.
     var isOnCall: @MainActor () -> Bool = { calls.calls.contains { !$0.hasEnded } }
     @MainActor private static let calls = CXCallObserver()
+    /// An app can have several scenes: only the one with the message counts.
+    var isActive: @MainActor (UIWindowScene) -> Bool = { $0.activationState == .foregroundActive }
 
     @MainActor static var live: InAppSystem { live(allowedImageHosts: nil) }
 
@@ -62,6 +64,9 @@ final class InAppWindowPresenter: NSObject, InAppPresenting {
         var shown: Task<Void, Never>?
         var timer: Task<Void, Never>?
         var tappedOutside = false
+        /// The app was away since the page was drawn. iOS may end the page then, and say so only once the app is back.
+        var wasAway = false
+        var lostPage = false
 
         init(events: InAppPresentationEvents, isBanner: Bool, previousKeyWindow: UIWindow?, previousFocus: Any?) {
             self.events = events
@@ -94,12 +99,47 @@ final class InAppWindowPresenter: NSObject, InAppPresenting {
         super.init()
         system.notifications.addObserver(self, selector: #selector(sceneDisconnected(_:)),
                                          name: UIScene.didDisconnectNotification, object: nil)
+        system.notifications.addObserver(self, selector: #selector(sceneEnteredBackground(_:)),
+                                         name: UIScene.didEnterBackgroundNotification, object: nil)
+        system.notifications.addObserver(self, selector: #selector(sceneActivated(_:)),
+                                         name: UIScene.didActivateNotification, object: nil)
+    }
+
+    private func isOurs(_ notification: Notification) -> Bool {
+        window?.windowScene.map { notification.object as? UIScene === $0 } ?? false
+    }
+
+    @objc private func sceneEnteredBackground(_ notification: Notification) {
+        if isOurs(notification) { session?.wasAway = true }
+    }
+
+    @objc private func sceneActivated(_ notification: Notification) {
+        guard isOurs(notification), let session, session.lostPage else { return }
+        drawAgain(session)
+    }
+
+    private func drawAgain(_ session: Session) {
+        session.wasAway = false
+        session.lostPage = false
+        messageViewController?.htmlView?.reload()
+    }
+
+    /// An empty screen is no message: it goes without a report, since nobody closed it. A page that ended while the app
+    /// was away is drawn again, once.
+    private func pageGone(_ session: Session) {
+        guard self.session === session else { return }
+        if let scene = window?.windowScene, !system.isActive(scene) {
+            session.lostPage = true
+        } else if session.wasAway {
+            drawAgain(session)
+        } else {
+            dismiss()
+        }
     }
 
     /// A closed window takes its message with it; without this the next one would wait for it for ever.
     @objc private func sceneDisconnected(_ notification: Notification) {
-        guard let scene = window?.windowScene, notification.object as? UIScene === scene else { return }
-        dismiss()
+        if isOurs(notification) { dismiss() }
     }
 
     convenience init(allowedImageHosts: [String]?) {
@@ -164,10 +204,9 @@ final class InAppWindowPresenter: NSObject, InAppPresenting {
         let controller = InAppMessageViewController(
             item: item, style: style, image: image, textScale: inAppTextScale(for: scene.traitCollection),
             page: page,
-            // An empty screen is no message: it goes without a report, since nobody closed it.
             onGone: { [weak self, weak session] in
-                guard let self, let session, self.session === session else { return }
-                self.dismiss()
+                guard let session else { return }
+                self?.pageGone(session)
             },
             onClose: { [weak self, weak session] closing in
                 guard let session else { return }
