@@ -396,6 +396,16 @@ final class PresenterTests: XCTestCase {
         XCTAssertEqual(log.all, ["shown"])
     }
 
+    func testAnotherSceneInTheBackgroundDoesNotCount() async throws {
+        let task = try await present(html("<p>Hi</p>"))
+        device.center.post(name: UIScene.didEnterBackgroundNotification, object: NSObject())
+        try endPage()
+        XCTAssertNil(presenter.window, "It ended in front of the person")
+        let result = await task.value
+        XCTAssertEqual(result, .closed)
+        XCTAssertEqual(log.all, ["shown"])
+    }
+
     func testALostPageDoesNotTakeTheWayOutWithIt() async throws {
         let task = try await present(html("""
         <button data-tr-action="close" style="position:absolute;top:0;width:44px;height:44px">x</button>

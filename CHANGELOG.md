@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.4.0-beta.2] - 2027-01-02
+
 ### Fixed
 
 - An HTML message whose web page iOS ended while the app was in the background is drawn again instead of being taken down.
